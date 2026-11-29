@@ -1,0 +1,451 @@
+import { CELL, grid, rooms, control, panels, phrases, move } from './station.mjs';
+import { renderer } from './view.mjs';
+
+const $ = id => document.getElementById(id);
+const canvas = $('station');
+const camera = { x: control.x - 5.3, y: 1.62, z: control.z + 5.4, angle: 1.95, pitch: 0.01 };
+const touchDevice = matchMedia('(pointer: coarse)');
+const pressed = new Set();
+const movementKeys = new Map([['w', 'w'], ['arrowup', 'w'], ['s', 's'], ['arrowdown', 's'],
+    ['a', 'a'], ['arrowleft', 'a'], ['d', 'd'], ['arrowright', 'd'], ['shift', 'shift']]);
+const flightNodes = new Map();
+let paint, state, token = '', stream, toastTimer, drag, lastFrame = performance.now(), serverOffset = 0;
+let listKey = '', logKey = '', phase = null, actionType = null, awaiting = false, lastSent = 0, moving = false;
+let audio, heard = false;
+
+function text(id, value) {
+    const node = $(id);
+    if (node.textContent !== String(value)) node.textContent = value;
+}
+
+function flash(message) {
+    text('toast', message);
+    $('toast').hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { $('toast').hidden = true; }, 3500);
+}
+
+async function request(path, data, auth = token, signal) {
+    const response = await fetch(path, {
+        method: data === undefined ? 'GET' : 'POST', signal,
+        headers: { ...(auth ? { Authorization: `Bearer ${auth}` } : {}), ...(data === undefined ? {} : { 'Content-Type': 'application/json' }) },
+        ...(data === undefined ? {} : { body: JSON.stringify(data) })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error(payload.error || 'Servidor indisponível. Tente de novo em instantes.'), { status: response.status });
+    return payload;
+}
+
+function reset() {
+    token = '';
+    state = null;
+    phase = null;
+    flightNodes.clear();
+    stream?.abort();
+    sessionStorage.removeItem('iris.session');
+    sessionStorage.removeItem('iris.room');
+    pressed.clear();
+    $('lobby').hidden = $('hud').hidden = $('meeting').hidden = $('result').hidden = true;
+    $('map-panel').hidden = $('chat-panel').hidden = true;
+    $('welcome').hidden = false;
+    document.exitPointerLock?.();
+    $('name').focus();
+}
+
+function wakeAudio() {
+    try {
+        const Audio = window.AudioContext || window.webkitAudioContext;
+        if (!Audio) return;
+        audio ??= new Audio();
+        if (audio.state === 'suspended') void audio.resume().catch(() => {});
+    } catch { /* o jogo também funciona sem som */ }
+}
+
+function alarm() {
+    if (audio?.state !== 'running') return;
+    const tone = audio.createOscillator(), gain = audio.createGain(), time = audio.currentTime;
+    tone.type = 'triangle';
+    tone.frequency.setValueAtTime(120, time);
+    tone.frequency.exponentialRampToValueAtTime(54, time + 0.7);
+    gain.gain.setValueAtTime(0.045, time);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.8);
+    tone.connect(gain).connect(audio.destination);
+    tone.start(time);
+    tone.stop(time + 0.82);
+}
+
+function duration(target) {
+    const seconds = Math.max(0, Math.ceil((target - (Date.now() + serverOffset)) / 1000));
+    return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+const add = (tag, label) => {
+    const node = document.createElement(tag);
+    node.textContent = label;
+    return node;
+};
+
+function fillRoster(container, role = false) {
+    $(container).replaceChildren(...state.roster.map(p => {
+        const li = document.createElement('li');
+        li.append(add('strong', p.name), add('small', role ? p.role === 'impostor' ? 'Impostor' : p.role === 'crew' ? 'Tripulante' : 'Observador' :
+            p.id === state.host ? 'Anfitrião' : p.connected ? 'Pronto' : 'Ausente'));
+        return li;
+    }));
+}
+
+async function sendAction(type, extra = {}) {
+    wakeAudio();
+    if (!token) return;
+    try { await request('/api/action', { type, ...extra }); }
+    catch (e) { if (e.status === 401) reset(); flash(e.message); }
+}
+
+for (const panel of ['radio-phrases', 'meeting-phrases']) {
+    $(panel).replaceChildren(...phrases.map((phrase, index) => {
+        const b = add('button', phrase);
+        b.type = 'button';
+        b.addEventListener('click', () => sendAction('chat', { phrase: index }));
+        return b;
+    }));
+}
+
+function fillLog() {
+    const key = state.log.at(-1)?.id ?? 0;
+    if (logKey === key) return;
+    logKey = key;
+    for (const id of ['radio-log', 'meeting-log']) {
+        const box = $(id);
+        box.replaceChildren(...state.log.map(row => {
+            const li = add('li', '');
+            if (row.author) li.append(add('b', `${row.author} · `));
+            if (row.type === 'notice') li.className = 'notice';
+            li.append(document.createTextNode(row.text));
+            return li;
+        }));
+        box.scrollTop = box.scrollHeight;
+    }
+}
+
+function fillVotes() {
+    const vote = $('votes');
+    const players = state.roster.filter(p => p.alive).map(p => ({ id: p.id, name: p.name + (p.id === state.you.id ? ' (você)' : '') }));
+    players.push({ id: 'skip', name: 'Pular voto' });
+    vote.replaceChildren(...players.map(p => {
+        const b = add('button', p.name);
+        b.type = 'button';
+        b.disabled = !state.you.alive || state.meeting.voted;
+        b.addEventListener('click', () => {
+            for (const choice of vote.children) choice.disabled = true;
+            sendAction('vote', { target: p.id });
+        });
+        return b;
+    }));
+    text('voted', !state.you.alive ? 'Você pode acompanhar a reunião.' : state.meeting.voted ? 'Voto registrado.' : 'Escolha quem retirar da estação.');
+}
+
+function drawMap() {
+    const map = $('map');
+    const ctx = map.getContext('2d');
+    const step = Math.min((map.width - 20) / grid[0].length, (map.height - 20) / grid.length);
+    const start = 10;
+    ctx.fillStyle = '#171d17';
+    ctx.fillRect(0, 0, map.width, map.height);
+    ctx.fillStyle = '#56513b';
+    grid.forEach((row, z) => row.forEach((v, x) => { if (v) ctx.fillRect(start + x * step, start + z * step, step + 0.5, step + 0.5); }));
+    ctx.textAlign = 'center';
+    ctx.font = '700 13px system-ui';
+    for (const r of rooms) {
+        ctx.fillStyle = r.tone;
+        ctx.globalAlpha = 0.33;
+        ctx.fillRect(start + r.x * step, start + r.z * step, r.w * step, r.h * step);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#f4e7c7';
+        ctx.fillText(r.name, start + (r.x + r.w / 2) * step, start + (r.z + r.h / 2) * step);
+    }
+    if (!state) return;
+    ctx.fillStyle = '#b3ebb5';
+    const point = p => {
+        ctx.beginPath();
+        ctx.arc(start + p.x / CELL * step, start + p.z / CELL * step, 4.3, 0, Math.PI * 2);
+        ctx.fill();
+    };
+    const pending = panels.filter(p => state.you.tasks.includes(p.id) && !state.you.done.includes(p.id));
+    pending.forEach(point);
+    ctx.fillStyle = '#ffcc75';
+    point(state.you);
+    text('task-list', state.you.role === 'crew' ? pending.length ? 'Pendentes · ' + pending.map(p => `${p.name} (${p.room})`).join(' · ') : 'Suas tarefas já foram concluídas.' : 'O ponto amarelo mostra sua posição.');
+}
+
+function flyout(target) {
+    if (state?.phase !== 'playing') return;
+    const panel = $(target);
+    const wasOpen = !panel.hidden;
+    $('map-panel').hidden = $('chat-panel').hidden = true;
+    if (!wasOpen) {
+        panel.hidden = false;
+        pressed.clear();
+        document.exitPointerLock?.();
+        if (target === 'map-panel') drawMap();
+    }
+}
+
+function applyState(next) {
+    const previous = state;
+    state = next;
+    serverOffset = state.serverTime - Date.now();
+    if (state.phase !== phase) {
+        const enter = state.phase === 'playing';
+        phase = state.phase;
+        $('welcome').hidden = true;
+        $('lobby').hidden = phase !== 'lobby';
+        $('hud').hidden = !enter;
+        $('meeting').hidden = phase !== 'meeting';
+        $('result').hidden = phase !== 'ended';
+        $('chat-panel').hidden = $('map-panel').hidden = true;
+        if (!enter) document.exitPointerLock?.();
+        pressed.clear();
+        Object.assign(camera, { x: state.you.x, z: state.you.z, angle: state.you.angle, pitch: 0 });
+        flightNodes.clear();
+        listKey = '';
+        if (enter) {
+            canvas.focus({ preventScroll: true });
+            if (previous?.phase !== 'meeting') flash(state.you.role === 'impostor' ? 'Você é o impostor. A criatura não pode atacar você.' : 'Você é tripulante. Consulte o mapa para encontrar suas tarefas.');
+        }
+    }
+    if (state.hunt && !heard) alarm();
+    heard = state.hunt;
+
+    const list = JSON.stringify([state.phase, state.host, state.roster, state.meeting?.voted]);
+    if (listKey !== list) {
+        listKey = list;
+        if (phase === 'lobby') {
+            text('lobby-code', state.code);
+            fillRoster('roster');
+            const connected = state.roster.filter(p => p.connected).length;
+            text('count', `${connected} / ${state.max}`);
+            const host = state.host === state.you.id;
+            $('start').disabled = !host || connected < state.min;
+            text('waiting', connected < state.min ? `Faltam ${state.min - connected} para começar.` : host ? 'Você já pode iniciar a partida.' : 'Aguardando o anfitrião iniciar.');
+        }
+        if (phase === 'meeting') { text('meeting-reason', state.meeting.reason); fillVotes(); }
+        if (phase === 'ended') {
+            text('result-title', state.winner === 'crew' ? 'A tripulação venceu' : 'O impostor venceu');
+            text('result-text', state.result);
+            fillRoster('roles', true);
+            $('again').disabled = state.host !== state.you.id || state.roster.filter(p => p.connected).length < state.min;
+        }
+    }
+    fillLog();
+    const speaking = state.you.alive || ['lobby', 'ended'].includes(state.phase);
+    for (const panel of ['radio-phrases', 'meeting-phrases']) for (const b of $(panel).children) b.disabled = !speaking;
+    if (!$('map-panel').hidden) drawMap();
+}
+
+async function connect(asToken) {
+    stream?.abort();
+    const controller = new AbortController();
+    stream = controller;
+    while (!controller.signal.aborted && token === asToken) {
+        try {
+            const response = await fetch('/api/events', { cache: 'no-store', signal: controller.signal, headers: { Authorization: `Bearer ${asToken}` } });
+            if (response.status === 401) { reset(); flash('A sala expirou. Entre de novo com o código.'); return; }
+            if (!response.ok || !response.body) throw new Error('Conexão indisponível.');
+            const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+            let pending = '';
+            for (;;) {
+                const { value, done } = await reader.read();
+                if (done || token !== asToken) break;
+                pending += value;
+                let split;
+                while ((split = pending.indexOf('\n\n')) >= 0) {
+                    const line = pending.slice(0, split);
+                    pending = pending.slice(split + 2);
+                    if (line.startsWith('data: ')) applyState(JSON.parse(line.slice(6)));
+                }
+            }
+        } catch (error) {
+            if (controller.signal.aborted) return;
+            flash(error.message || 'Reconectando à sala…');
+        }
+        await new Promise(resolve => setTimeout(resolve, 1300));
+    }
+}
+
+const invite = new URL(location.href).searchParams.get('sala')?.toUpperCase();
+if (/^[A-Z2-9]{6}$/.test(invite ?? '')) $('code').value = invite;
+$('entry').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (awaiting) return;
+    wakeAudio();
+    const code = $('code').value.trim().toUpperCase();
+    const joining = (e.submitter?.value ?? (code ? 'join' : 'create')) === 'join';
+    if (joining && !/^[A-Z2-9]{6}$/.test(code)) return text('entry-error', 'Digite o código de 6 caracteres.');
+    awaiting = true;
+    text('entry-error', 'Conectando ao servidor…');
+    try {
+        const room = await request('/api/room', { name: $('name').value, ...(joining ? { code } : {}) }, '');
+        token = room.token;
+        logKey = '';
+        sessionStorage.setItem('iris.session', token);
+        sessionStorage.setItem('iris.room', room.state.code);
+        applyState(room.state);
+        connect(token);
+    } catch (error) { text('entry-error', error.message); }
+    finally { awaiting = false; }
+});
+
+async function leave() {
+    try { await request('/api/leave', {}); } catch { /* reconciliação no servidor */ }
+    reset();
+}
+
+$('copy').addEventListener('click', async () => {
+    const link = new URL('/', location.origin);
+    link.searchParams.set('sala', state.code);
+    try { await navigator.clipboard.writeText(link.href); flash('Convite copiado.'); }
+    catch { flash(`Compartilhe o código ${state.code}.`); }
+});
+$('start').addEventListener('click', () => sendAction('start'));
+$('again').addEventListener('click', () => sendAction('start'));
+$('leave-lobby').addEventListener('click', leave);
+$('leave-result').addEventListener('click', leave);
+$('leave-game').addEventListener('click', () => { document.exitPointerLock?.(); $('exit').showModal(); });
+$('cancel-exit').addEventListener('click', () => $('exit').close());
+$('confirm-exit').addEventListener('click', () => { $('exit').close(); leave(); });
+$('open-map').addEventListener('click', () => flyout('map-panel'));
+$('open-chat').addEventListener('click', () => flyout('chat-panel'));
+$('close-map').addEventListener('click', () => { $('map-panel').hidden = true; });
+$('close-chat').addEventListener('click', () => { $('chat-panel').hidden = true; });
+$('interact').addEventListener('click', () => { if (actionType) sendAction(actionType); });
+
+const playing = () => state?.phase === 'playing' && $('chat-panel').hidden && $('map-panel').hidden && !$('exit').open;
+window.addEventListener('keydown', e => {
+    if (state?.phase !== 'playing' || (/INPUT|BUTTON/.test(e.target?.tagName) && document.pointerLockElement !== canvas)) return;
+    const key = e.key.toLowerCase();
+    if (key === 'q' && !e.repeat) flyout('chat-panel');
+    if (key === 'm' && !e.repeat) flyout('map-panel');
+    if (!playing()) return;
+    if (key === 'e' && !e.repeat && actionType) sendAction(actionType);
+    if (movementKeys.has(key)) { pressed.add(movementKeys.get(key)); e.preventDefault(); }
+});
+window.addEventListener('keyup', e => pressed.delete(movementKeys.get(e.key.toLowerCase())));
+window.addEventListener('blur', () => pressed.clear());
+document.addEventListener('visibilitychange', () => { if (document.hidden) pressed.clear(); });
+document.addEventListener('pointerlockchange', () => { $('look-tip').hidden = document.pointerLockElement === canvas; });
+
+function look(dx, dy) {
+    camera.angle += dx * 0.0035;
+    camera.pitch = Math.max(-1.02, Math.min(1.02, camera.pitch - dy * 0.0032));
+}
+
+canvas.addEventListener('pointerdown', e => {
+    if (!playing()) return;
+    wakeAudio();
+    if (!touchDevice.matches && canvas.requestPointerLock && document.pointerLockElement !== canvas) {
+        try { const locked = canvas.requestPointerLock(); locked?.catch(() => {}); } catch { /* arraste para olhar */ }
+    }
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    canvas.setPointerCapture?.(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+    if (!playing() || document.pointerLockElement === canvas || drag?.id !== e.pointerId) return;
+    look(e.clientX - drag.x, e.clientY - drag.y);
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+});
+for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(event, () => { drag = null; });
+document.addEventListener('mousemove', e => { if (playing() && document.pointerLockElement === canvas) look(e.movementX, e.movementY); });
+for (const key of document.querySelectorAll('[data-motion]')) {
+    key.addEventListener('pointerdown', e => { e.preventDefault(); key.setPointerCapture(e.pointerId); pressed.add(key.dataset.motion); });
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) key.addEventListener(event, () => pressed.delete(key.dataset.motion));
+}
+
+function currentInput() {
+    if (!playing() || !state.you.alive) return { x: 0, z: 0, angle: camera.angle, run: false };
+    const forward = Number(pressed.has('w')) - Number(pressed.has('s'));
+    const side = Number(pressed.has('d')) - Number(pressed.has('a'));
+    const s = Math.sin(camera.angle), c = Math.cos(camera.angle);
+    const norm = Math.max(1, Math.hypot(forward, side));
+    return { x: (forward * s + side * c) / norm, z: (forward * c - side * s) / norm, angle: camera.angle, run: pressed.has('shift') };
+}
+
+setInterval(() => {
+    if (!token || !state) return;
+    const input = currentInput(), active = Boolean(input.x || input.z);
+    const t = Date.now();
+    if (!active && !moving && t - lastSent < 1450) return;
+    moving = active;
+    lastSent = t;
+    const asToken = token;
+    request('/api/input', input).catch(e => { if (e.status === 401 && token === asToken) reset(); });
+}, 65);
+
+function showHud() {
+    if (phase === 'meeting') { text('meeting-clock', duration(state.meeting.until)); return; }
+    if (phase !== 'playing') return;
+    const p = state.you;
+    text('area', p.area);
+    text('clock', duration(state.deadline));
+    text('role', !p.alive ? 'OBSERVADOR' : p.role === 'impostor' ? 'IMPOSTOR' : 'TRIPULANTE');
+    text('objective', !p.alive ? 'Rodada em andamento' : p.role === 'impostor' ? `Sistemas ${state.done}/${state.goal}` : `${state.done}/${state.goal} sistemas`);
+    $('energy-wrap').hidden = !p.alive || p.role !== 'crew';
+    $('energy').value = p.energy;
+    $('danger').hidden = !state.hunt;
+    $('touch').hidden = !p.alive;
+    $('run').hidden = p.role !== 'crew';
+    const a = p.actions;
+    actionType = p.working || !p.alive ? null : a.report ? 'report' : a.task ? 'task' : a.summon ? 'summon' : a.emergency ? 'emergency' : null;
+    let label = '';
+    if (actionType === 'report') label = 'Denunciar rastro';
+    if (actionType === 'task') label = a.task.name;
+    if (actionType === 'summon') label = 'Invocar criatura';
+    if (actionType === 'emergency') label = 'Convocar reunião';
+    $('interact').hidden = !label;
+    text('interact', label ? label + (touchDevice.matches ? '' : ' · E') : '');
+    text('nearest', p.working ? 'Restaurando sistema… fique perto do painel.' : !p.alive ? 'Você pode acompanhar a rodada e abrir o rádio.' :
+        p.role === 'impostor' && !a.summon && !state.hunt ? `Invocação em ${duration(p.readyAt)}` : '');
+}
+
+function smoothActors(list, dt) {
+    const ids = new Set(list.map(p => p.id));
+    for (const id of flightNodes.keys()) if (!ids.has(id)) flightNodes.delete(id);
+    for (const p of list) {
+        const entity = flightNodes.get(p.id) ?? { ...p };
+        const t = Math.min(1, dt * 15);
+        entity.x += (p.x - entity.x) * t;
+        entity.z += (p.z - entity.z) * t;
+        entity.angle = p.angle;
+        flightNodes.set(p.id, entity);
+    }
+    return [...flightNodes.values()];
+}
+
+function frame(at) {
+    const dt = Math.min(0.055, (at - lastFrame) / 1000);
+    lastFrame = at;
+    if (!state) {
+        camera.angle = 2.45 + Math.sin(at / 7200) * 0.12;
+    } else if (state.phase === 'playing') {
+        const input = currentInput();
+        const p = state.you;
+        const speed = input.run && p.role === 'crew' && p.energy > 1 ? 7.2 : 4.65;
+        move(camera, input.x * speed * dt, input.z * speed * dt);
+        const dist = Math.hypot(p.x - camera.x, p.z - camera.z);
+        if (dist > 3.3) { camera.x = p.x; camera.z = p.z; }
+        else move(camera, (p.x - camera.x) * dt * 9, (p.z - camera.z) * dt * 9);
+        camera.y = 1.63 + ((input.x || input.z) ? Math.sin(at * 0.011) * 0.028 : 0);
+    }
+    if (state) showHud();
+    if (paint) paint(camera, state ? { ...state, world: smoothActors(state.world, dt) } : null, at / 1000);
+    requestAnimationFrame(frame);
+}
+
+try { paint = renderer(canvas); }
+catch (e) { text('entry-error', e.message || 'Seu navegador não conseguiu iniciar a cena 3D.'); }
+requestAnimationFrame(frame);
+const saved = sessionStorage.getItem('iris.session');
+if (saved && (!invite || sessionStorage.getItem('iris.room') === invite)) {
+    token = saved;
+    request('/api/state').then(s => { applyState(s); connect(saved); }).catch(() => reset());
+}
