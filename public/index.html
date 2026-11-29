@@ -7,6 +7,7 @@
   <meta name="description" content="Jogo online de dedução em primeira pessoa para 3 a 10 jogadores.">
   <title>Estação Íris</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/mobile.css">
 </head>
 <body>
   <main id="game" aria-label="Estação Íris">
@@ -59,11 +60,12 @@
       <div id="energy-wrap" class="energy"><span>Fôlego</span><progress id="energy" max="100" value="100"></progress></div>
       <div class="hud-actions"><button id="open-map" type="button">Mapa <kbd>M</kbd></button><button id="open-chat" type="button">Rádio <kbd>Q</kbd></button><button id="leave-game" type="button" class="subtle">Sair</button></div>
       <div id="touch" class="touch" aria-label="Controles por toque">
-        <div class="dpad">
-          <button type="button" data-motion="w" aria-label="Frente">▲</button><button type="button" data-motion="a" aria-label="Esquerda">◀</button>
-          <button type="button" data-motion="s" aria-label="Atrás">▼</button><button type="button" data-motion="d" aria-label="Direita">▶</button>
-        </div><button type="button" id="run" data-motion="shift">Correr</button>
+        <div id="joystick" class="joystick" aria-label="Controle de movimento. Arraste para andar.">
+          <span class="joystick-ring" aria-hidden="true"></span><span id="stick-knob" class="joystick-knob" aria-hidden="true"></span>
+        </div>
+        <button type="button" id="run" class="run" aria-pressed="false">Correr</button>
       </div>
+      <div id="touch-tip" class="touch-tip" hidden>Use o direcional para andar e arraste a cena para olhar.</div>
     </section>
 
     <section id="meeting" class="modal" hidden aria-label="Reunião de emergência">
@@ -91,6 +93,13 @@
     </aside>
     <div id="toast" class="toast" role="status" hidden></div>
     <dialog id="exit"><h2>Sair da sala?</h2><p>Você sairá da rodada em andamento.</p><div class="exit-actions"><button id="cancel-exit" type="button">Continuar</button><button id="confirm-exit" type="button" class="primary">Sair</button></div></dialog>
+    <section id="rotate" class="rotate" aria-label="Orientação do jogo">
+      <div class="rotate-mark" aria-hidden="true"></div>
+      <h2>Vire o celular</h2>
+      <p>Jogue a Estação Íris na horizontal.</p>
+      <button id="fullscreen" class="primary" type="button">Abrir em tela cheia</button>
+      <p id="rotate-help" class="rotate-help" role="status"></p>
+    </section>
   </main>
   <script type="module" src="/game.mjs"></script>
 </body>

@@ -259,7 +259,9 @@ function action(room, p, cmd) {
 }
 
 const assets = new Map(Object.entries({ '/': ['index.html', 'text/html'], '/styles.css': ['styles.css', 'text/css'],
-    '/game.mjs': ['game.mjs', 'text/javascript'], '/station.mjs': ['station.mjs', 'text/javascript'], '/view.mjs': ['view.mjs', 'text/javascript'] }));
+    '/mobile.css': ['mobile.css', 'text/css'],
+    '/game.mjs': ['game.mjs', 'text/javascript'], '/station.mjs': ['station.mjs', 'text/javascript'],
+    '/view.mjs': ['view.mjs', 'text/javascript'], '/touch.mjs': ['touch.mjs', 'text/javascript'] }));
 
 async function body(req) {
     if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw invalid('Use conteúdo JSON.', 415);
