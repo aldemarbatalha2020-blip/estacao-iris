@@ -1,17 +1,17 @@
 import { CELL, grid, rooms, control, panels, phrases, move } from './station.mjs';
 import { renderer } from './view.mjs';
+import { createTouchControls } from './touch.mjs';
 
 const $ = id => document.getElementById(id);
 const canvas = $('station');
 const camera = { x: control.x - 5.3, y: 1.62, z: control.z + 5.4, angle: 1.95, pitch: 0.01 };
-const touchDevice = matchMedia('(pointer: coarse)');
 const pressed = new Set();
 const movementKeys = new Map([['w', 'w'], ['arrowup', 'w'], ['s', 's'], ['arrowdown', 's'],
     ['a', 'a'], ['arrowleft', 'a'], ['d', 'd'], ['arrowright', 'd'], ['shift', 'shift']]);
 const flightNodes = new Map();
 let paint, state, token = '', stream, toastTimer, drag, lastFrame = performance.now(), serverOffset = 0;
 let listKey = '', logKey = '', phase = null, actionType = null, awaiting = false, lastSent = 0, moving = false;
-let audio, heard = false;
+let audio, heard = false, touchTip = null;
 
 function text(id, value) {
     const node = $(id);
@@ -45,6 +45,7 @@ function reset() {
     sessionStorage.removeItem('iris.session');
     sessionStorage.removeItem('iris.room');
     pressed.clear();
+    touch.clear();
     $('lobby').hidden = $('hud').hidden = $('meeting').hidden = $('result').hidden = true;
     $('map-panel').hidden = $('chat-panel').hidden = true;
     $('welcome').hidden = false;
@@ -185,6 +186,7 @@ function flyout(target) {
     if (!wasOpen) {
         panel.hidden = false;
         pressed.clear();
+        touch.clear();
         document.exitPointerLock?.();
         if (target === 'map-panel') drawMap();
     }
@@ -205,11 +207,17 @@ function applyState(next) {
         $('chat-panel').hidden = $('map-panel').hidden = true;
         if (!enter) document.exitPointerLock?.();
         pressed.clear();
+        touch.clear();
         Object.assign(camera, { x: state.you.x, z: state.you.z, angle: state.you.angle, pitch: 0 });
         flightNodes.clear();
         listKey = '';
         if (enter) {
             canvas.focus({ preventScroll: true });
+            if (touch.coarse.matches && previous?.phase !== 'meeting') {
+                clearTimeout(touchTip);
+                $('touch-tip').hidden = false;
+                touchTip = setTimeout(() => { $('touch-tip').hidden = true; }, 4600);
+            }
             if (previous?.phase !== 'meeting') flash(state.you.role === 'impostor' ? 'Você é o impostor. A criatura não pode atacar você.' : 'Você é tripulante. Consulte o mapa para encontrar suas tarefas.');
         }
     }
@@ -319,7 +327,9 @@ $('close-map').addEventListener('click', () => { $('map-panel').hidden = true; }
 $('close-chat').addEventListener('click', () => { $('chat-panel').hidden = true; });
 $('interact').addEventListener('click', () => { if (actionType) sendAction(actionType); });
 
-const playing = () => state?.phase === 'playing' && $('chat-panel').hidden && $('map-panel').hidden && !$('exit').open;
+const playing = () => state?.phase === 'playing' && $('chat-panel').hidden && $('map-panel').hidden && !$('exit').open && !touch.needsRotation;
+const touch = createTouchControls({ game: $('game'), joystick: $('joystick'), knob: $('stick-knob'), run: $('run'),
+    fullscreen: $('fullscreen'), rotateHelp: $('rotate-help'), canMove: () => playing() && state.you.alive });
 window.addEventListener('keydown', e => {
     if (state?.phase !== 'playing' || (/INPUT|BUTTON/.test(e.target?.tagName) && document.pointerLockElement !== canvas)) return;
     const key = e.key.toLowerCase();
@@ -330,19 +340,28 @@ window.addEventListener('keydown', e => {
     if (movementKeys.has(key)) { pressed.add(movementKeys.get(key)); e.preventDefault(); }
 });
 window.addEventListener('keyup', e => pressed.delete(movementKeys.get(e.key.toLowerCase())));
-window.addEventListener('blur', () => pressed.clear());
-document.addEventListener('visibilitychange', () => { if (document.hidden) pressed.clear(); });
+function releaseControls() {
+    pressed.clear();
+    touch.clear();
+    drag = null;
+}
+window.addEventListener('blur', releaseControls);
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseControls(); });
 document.addEventListener('pointerlockchange', () => { $('look-tip').hidden = document.pointerLockElement === canvas; });
 
 function look(dx, dy) {
-    camera.angle += dx * 0.0035;
-    camera.pitch = Math.max(-1.02, Math.min(1.02, camera.pitch - dy * 0.0032));
+    camera.angle += dx * (touch.coarse.matches ? 0.005 : 0.0035);
+    const sensitivity = touch.coarse.matches ? 0.004 : 0.0032;
+    camera.pitch = Math.max(-1.02, Math.min(1.02, camera.pitch - dy * sensitivity));
 }
 
 canvas.addEventListener('pointerdown', e => {
     if (!playing()) return;
     wakeAudio();
-    if (!touchDevice.matches && canvas.requestPointerLock && document.pointerLockElement !== canvas) {
+    if (touch.coarse.matches) {
+        if (drag) return;
+        e.preventDefault();
+    } else if (canvas.requestPointerLock && document.pointerLockElement !== canvas) {
         try { const locked = canvas.requestPointerLock(); locked?.catch(() => {}); } catch { /* arraste para olhar */ }
     }
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -354,20 +373,18 @@ canvas.addEventListener('pointermove', e => {
     drag.x = e.clientX;
     drag.y = e.clientY;
 });
-for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(event, () => { drag = null; });
-document.addEventListener('mousemove', e => { if (playing() && document.pointerLockElement === canvas) look(e.movementX, e.movementY); });
-for (const key of document.querySelectorAll('[data-motion]')) {
-    key.addEventListener('pointerdown', e => { e.preventDefault(); key.setPointerCapture(e.pointerId); pressed.add(key.dataset.motion); });
-    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) key.addEventListener(event, () => pressed.delete(key.dataset.motion));
+for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    canvas.addEventListener(event, e => { if (drag?.id === e.pointerId) drag = null; });
 }
+document.addEventListener('mousemove', e => { if (playing() && document.pointerLockElement === canvas) look(e.movementX, e.movementY); });
 
 function currentInput() {
     if (!playing() || !state.you.alive) return { x: 0, z: 0, angle: camera.angle, run: false };
-    const forward = Number(pressed.has('w')) - Number(pressed.has('s'));
-    const side = Number(pressed.has('d')) - Number(pressed.has('a'));
+    const forward = Number(pressed.has('w')) - Number(pressed.has('s')) + touch.axis.forward;
+    const side = Number(pressed.has('d')) - Number(pressed.has('a')) + touch.axis.side;
     const s = Math.sin(camera.angle), c = Math.cos(camera.angle);
     const norm = Math.max(1, Math.hypot(forward, side));
-    return { x: (forward * s + side * c) / norm, z: (forward * c - side * s) / norm, angle: camera.angle, run: pressed.has('shift') };
+    return { x: (forward * s + side * c) / norm, z: (forward * c - side * s) / norm, angle: camera.angle, run: pressed.has('shift') || touch.sprint };
 }
 
 setInterval(() => {
@@ -402,7 +419,7 @@ function showHud() {
     if (actionType === 'summon') label = 'Invocar criatura';
     if (actionType === 'emergency') label = 'Convocar reunião';
     $('interact').hidden = !label;
-    text('interact', label ? label + (touchDevice.matches ? '' : ' · E') : '');
+    text('interact', label ? label + (touch.coarse.matches ? '' : ' · E') : '');
     text('nearest', p.working ? 'Restaurando sistema… fique perto do painel.' : !p.alive ? 'Você pode acompanhar a rodada e abrir o rádio.' :
         p.role === 'impostor' && !a.summon && !state.hunt ? `Invocação em ${duration(p.readyAt)}` : '');
 }

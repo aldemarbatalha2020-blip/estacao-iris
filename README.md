@@ -10,7 +10,13 @@ Jogo online de dedução em primeira pessoa para 3 a 10 jogadores por sala. A es
 4. Quando encontrar um rastro, denuncie para convocar uma reunião. Cada pessoa ativa pode votar uma vez ou pular. O Controle também permite convocar um alarme uma vez por jogador durante a rodada.
 5. A tripulação ganha ao concluir as tarefas ou identificar o impostor. O impostor ganha se a criatura eliminar todos os tripulantes ou se o tempo se esgotar.
 
-No teclado, use **WASD** ou as **setas** para andar, **Shift** para correr como tripulante, **E** para interagir, **M** para o mapa e **Q** para o rádio. Clique no cenário para usar o mouse e pressione **Esc** para liberar o cursor. No celular, use os botões na tela e arraste a cena para olhar ao redor. O rádio usa frases predefinidas.
+No teclado, use **WASD** ou as **setas** para andar, **Shift** para correr como tripulante, **E** para interagir, **M** para o mapa e **Q** para o rádio. Clique no cenário para usar o mouse e pressione **Esc** para liberar o cursor.
+
+No celular, jogue na horizontal. Use o direcional virtual para andar e arraste o lado livre da cena para olhar. Segure **Correr** para avançar mais rápido ou toque para alternar a corrida. O rádio usa frases predefinidas.
+
+## APK Android de teste
+
+O app abre em tela cheia e usa o servidor online existente. O APK é compatível com Android 7.0 ou superior. Para compilar localmente, configure `ANDROID_HOME` e instale a plataforma Android 35, as Build Tools 35.0.0 e o JDK 21. Em seguida, execute `node android/build-apk.mjs` a partir do repositório. A chave de teste é gerada em `android/.build` e deve permanecer no computador de quem assina o APK.
 
 ## Servidor
 
