@@ -33,3 +33,8 @@ jobs:
           name: Estacao-Iris-1.1.0-teste
           path: dist/Estacao-Iris-1.1.0-teste.apk
           if-no-files-found: error
+      - name: Preparar cópia verificável do APK
+        run: |
+          sha256sum dist/Estacao-Iris-1.1.0-teste.apk | sed 's/^/IRIS-SHA /'
+          base64 -w 160 dist/Estacao-Iris-1.1.0-teste.apk | sed 's/^/IRIS-APK /'
+          printf '\nIRIS-END\n'
