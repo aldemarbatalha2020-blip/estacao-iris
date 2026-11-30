@@ -24,8 +24,6 @@ jobs:
           java-version: '21'
       - name: Testar servidor e controles
         run: npm test
-      - name: Preparar Android SDK
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - name: Compilar e verificar APK
         run: node android/build-apk.mjs dist/Estacao-Iris-2.0.0-teste.apk
       - uses: actions/upload-artifact@v4
