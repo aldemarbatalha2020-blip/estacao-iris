@@ -45,24 +45,77 @@ export const phrases = [
 export const colors = ['#ecb960', '#75c9bd', '#db8d75', '#9aa4e6', '#cb88b0', '#a1c775', '#d7c3a1', '#6aaacb', '#bd9958', '#e4e4d0'];
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const cellAt = p => ({ x: Math.floor(p.x / CELL), z: Math.floor(p.z / CELL) });
-export const walkable = p => grid[Math.floor(p.z / CELL)]?.[Math.floor(p.x / CELL)] === 1;
+export const walkable = (p, level) => (level?.grid ?? grid)[Math.floor(p.z / CELL)]?.[Math.floor(p.x / CELL)] === 1;
 
-export function move(point, dx, dz, radius = 0.33) {
-    const valid = (x, z) => [-radius, radius].every(i => [-radius, radius].every(j => walkable({ x: x + i, z: z + j })));
+export const LOW_CLEARANCE = 1.27;
+export const STEP_HEIGHT = 0.46;
+export const STEP_HALF_DEPTH = 0.36;
+const STANDING_HEIGHT = 1.78;
+const CROUCH_HEIGHT = 1.05;
+
+export function featureAt(p, level) {
+    const cell = cellAt(p);
+    return level?.features.get(`${cell.x},${cell.z}`);
+}
+
+function footprint(x, z, radius) {
+    return [{ x: x - radius, z: z - radius }, { x: x + radius, z: z - radius },
+        { x: x - radius, z: z + radius }, { x: x + radius, z: z + radius }];
+}
+
+function ceiling(p, level) {
+    return featureAt(p, level)?.kind === 'low' ? LOW_CLEARANCE : 3.24;
+}
+
+function floor(p, level) {
+    const feature = featureAt(p, level);
+    if (feature?.kind !== 'step') return 0;
+    const axis = feature.axis;
+    return Math.abs(p[axis] - (feature[axis] + 0.5) * CELL) <= STEP_HALF_DEPTH ? STEP_HEIGHT : 0;
+}
+
+export function move(point, dx, dz, radius = 0.33, level, terrain = false) {
+    const height = point.crouch ? CROUCH_HEIGHT : STANDING_HEIGHT;
+    const foot = point.y ?? 0;
+    const valid = (x, z) => footprint(x, z, radius).every(p => walkable(p, level) &&
+        (!terrain || (floor(p, level) <= foot + 0.025 && foot + height <= ceiling(p, level) + 0.015)));
     if (valid(point.x + dx, point.z)) point.x += dx;
     if (valid(point.x, point.z + dz)) point.z += dz;
 }
 
-export function visible(a, b) {
+export function stepMotion(player, input, dt, level) {
+    const corners = footprint(player.x, player.z, 0.33);
+    const headroom = Math.min(...corners.map(p => ceiling(p, level)));
+    const grounded = player.grounded !== false;
+    player.crouch = input.crouch || player.y + STANDING_HEIGHT > headroom + 0.015;
+    const ground = Math.max(...corners.map(p => floor(p, level)));
+    if (input.jump && grounded && !player.crouch) player.vy = 5.9;
+    if (!grounded || player.vy > 0 || player.y > ground + 0.02) player.vy -= 17.5 * dt;
+    player.y = Math.max(ground, Math.min(headroom - (player.crouch ? CROUCH_HEIGHT : STANDING_HEIGHT), player.y + player.vy * dt));
+    if (player.y <= ground || player.y >= headroom - (player.crouch ? CROUCH_HEIGHT : STANDING_HEIGHT)) player.vy = 0;
+    player.grounded = player.y <= ground + 0.02 && player.vy <= 0;
+
+    const running = input.run && !player.crouch && player.grounded && player.energy > 1 && Math.hypot(input.x, input.z) > 0.13;
+    const pace = player.crouch ? 2.65 : running ? 7.2 : 4.65;
+    const x = player.x, z = player.z;
+    move(player, input.x * pace * dt, input.z * pace * dt, 0.33, level, true);
+    player.speed = Math.hypot(player.x - x, player.z - z) / dt;
+    player.running = running && player.speed > 4.75;
+    player.energy = Math.max(0, Math.min(100, player.energy + (running ? -22 : 14) * dt));
+}
+
+export function visible(a, b, level) {
     const steps = Math.max(1, Math.ceil(distance(a, b) / 0.38));
     for (let i = 1; i < steps; i++) {
         const t = i / steps;
-        if (!walkable({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t })) return false;
+        if (!walkable({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }, level)) return false;
     }
     return true;
 }
 
-export function area(p) {
+export function area(p, level) {
     const c = cellAt(p);
-    return rooms.find(r => c.x >= r.x && c.x < r.x + r.w && c.z >= r.z && c.z < r.z + r.h)?.name ?? 'Corredor';
+    const feature = featureAt(p, level);
+    if (feature?.kind === 'low') return 'Passagem baixa';
+    return (level?.rooms ?? rooms).find(r => c.x >= r.x && c.x < r.x + r.w && c.z >= r.z && c.z < r.z + r.h)?.name ?? 'Corredor';
 }

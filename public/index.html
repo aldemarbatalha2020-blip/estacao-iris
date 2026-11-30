@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#171a16">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Estação Íris">
   <meta name="description" content="Jogo online de dedução em primeira pessoa para 3 a 10 jogadores.">
   <title>Estação Íris</title>
   <link rel="stylesheet" href="/styles.css">
@@ -21,9 +23,17 @@
           <p>Restaure os sistemas e descubra quem está atraindo a criatura pelos corredores.</p>
           <div class="facts"><span>3–10 jogadores</span><span>Primeira pessoa</span><span>Online</span></div>
         </div>
-        <form id="entry" autocomplete="off" class="entry">
+        <div class="access">
+        <form id="account" class="entry">
           <label for="name">Apelido</label>
-          <input id="name" name="name" placeholder="Seu nome na estação" maxlength="18" minlength="2" required>
+          <input id="name" name="username" autocomplete="username" placeholder="Seu nome na estação" maxlength="18" minlength="2" required>
+          <label for="password">Senha</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" placeholder="Mínimo de 8 caracteres" required>
+          <div class="account-buttons"><button class="primary" type="submit" value="login">Entrar na conta</button><button type="submit" value="register">Criar conta</button></div>
+          <p id="account-error" class="error" role="alert"></p>
+        </form>
+        <form id="entry" autocomplete="off" class="entry" hidden>
+          <div class="profile-line"><strong id="profile-name"></strong><button id="open-wardrobe" type="button">Skins</button><button id="logout" class="subtle" type="button">Sair da conta</button></div>
           <button type="submit" name="intent" value="create" class="primary">Criar sala</button>
           <div class="join">
             <div><label for="code">Código da sala</label><input id="code" name="code" placeholder="6 caracteres" maxlength="6" autocapitalize="characters" spellcheck="false"></div>
@@ -31,8 +41,9 @@
           </div>
           <p id="entry-error" class="error" role="alert"></p>
         </form>
+        </div>
       </div>
-      <aside class="signal"><span aria-hidden="true">◈</span><strong>Estação Íris</strong><small>Comunicação por frases prontas</small></aside>
+      <aside class="signal"><span aria-hidden="true">◈</span><strong>Estação Íris</strong><small>Voz por proximidade</small></aside>
     </section>
 
     <section id="lobby" class="modal" hidden aria-label="Sala de espera">
@@ -41,6 +52,11 @@
         <div class="invite"><div><span>Código da sala</span><strong id="lobby-code"></strong></div><button id="copy" type="button">Copiar convite</button></div>
         <div class="roster-head"><strong>Tripulação</strong><span id="count"></span></div>
         <ul id="roster" class="roster"></ul>
+        <div class="stage-choice">
+          <label for="level">Fase da partida</label>
+          <select id="level" name="level"></select>
+          <p id="level-detail"></p>
+        </div>
         <p id="waiting"></p>
         <button id="start" type="button" class="primary">Iniciar partida</button>
       </div>
@@ -48,22 +64,35 @@
 
     <section id="hud" class="hud" hidden aria-label="Controles da partida">
       <header class="hud-top">
-        <div class="readout"><small id="area-label">ESTAÇÃO ÍRIS</small><strong id="area">Controle</strong></div>
-        <div class="readout clock"><small>Tempo restante</small><strong id="clock">00:00</strong></div>
+        <div class="readout"><small id="area-label">ESTAÇÃO ÍRIS</small><strong id="area">Controle</strong><small id="stance" hidden></small></div>
         <div class="readout objective"><small id="role"></small><strong id="objective"></strong></div>
       </header>
+      <details id="task-board" class="task-board" open>
+        <summary id="task-board-title">Tarefas</summary>
+        <ul id="hud-tasks" aria-label="Tarefas da partida"></ul>
+      </details>
       <div id="crosshair" class="crosshair" aria-hidden="true"></div>
-      <div class="view-tip" id="look-tip">WASD para andar · Clique na cena para olhar · Esc libera o cursor</div>
+      <div class="view-tip" id="look-tip">WASD para andar · Espaço pula · C agacha · Clique para olhar</div>
       <div class="danger" id="danger" hidden>◈ &nbsp; CRIATURA ATIVA</div>
+      <div id="blackout" class="blackout" hidden aria-hidden="true"></div>
       <div id="nearest" class="nearest" aria-live="polite"></div>
       <button id="interact" class="primary interact" type="button" hidden></button>
       <div id="energy-wrap" class="energy"><span>Fôlego</span><progress id="energy" max="100" value="100"></progress></div>
-      <div class="hud-actions"><button id="open-map" type="button">Mapa <kbd>M</kbd></button><button id="open-chat" type="button">Rádio <kbd>Q</kbd></button><button id="leave-game" type="button" class="subtle">Sair</button></div>
+      <div class="hud-actions">
+        <button id="summon" type="button" hidden>Invocar</button><button id="sabotage" type="button" hidden>Sabotar</button>
+        <button id="voice" type="button" aria-pressed="false">Voz</button>
+        <button id="open-map" type="button">Mapa <kbd>M</kbd></button><button id="open-chat" type="button">Rádio <kbd>Q</kbd></button><button id="leave-game" type="button" class="subtle">Sair</button>
+      </div>
+      <div id="speaking" class="speaking" hidden></div>
       <div id="touch" class="touch" aria-label="Controles por toque">
         <div id="joystick" class="joystick" aria-label="Controle de movimento. Arraste para andar.">
           <span class="joystick-ring" aria-hidden="true"></span><span id="stick-knob" class="joystick-knob" aria-hidden="true"></span>
         </div>
-        <button type="button" id="run" class="run" aria-pressed="false">Correr</button>
+        <div class="touch-buttons">
+          <button type="button" id="run" class="run" aria-pressed="false">Correr</button>
+          <button type="button" id="crouch" class="run" aria-pressed="false">Agachar</button>
+          <button type="button" id="jump" class="run">Pular</button>
+        </div>
       </div>
       <div id="touch-tip" class="touch-tip" hidden>Use o direcional para andar e arraste a cena para olhar.</div>
     </section>
@@ -79,19 +108,29 @@
 
     <section id="result" class="modal" hidden aria-label="Resultado da partida">
       <div class="dialog result"><div class="eyebrow">FIM DA OPERAÇÃO</div><h2 id="result-title"></h2><p id="result-text"></p><ul id="roles" class="roster"></ul>
-        <button id="again" type="button" class="primary">Jogar outra rodada</button><button id="leave-result" type="button">Sair da sala</button>
+        <button id="next-level" type="button" class="primary" hidden>Próxima fase</button>
+        <button id="again" type="button">Repetir fase</button><button id="leave-result" type="button">Sair da sala</button>
       </div>
     </section>
 
     <aside id="map-panel" class="flyout" hidden aria-label="Mapa da estação">
       <header class="modal-head"><h2>Mapa da estação</h2><button id="close-map" type="button" class="subtle">Fechar</button></header>
-      <canvas id="map" width="490" height="415" aria-label="Posição e salas da estação"></canvas><p id="task-list"></p>
+      <canvas id="map" width="540" height="415" aria-label="Posição e salas da estação"></canvas><p id="task-list"></p>
     </aside>
     <aside id="chat-panel" class="flyout" hidden aria-label="Rádio">
       <header class="modal-head"><h2>Rádio</h2><button id="close-chat" type="button" class="subtle">Fechar</button></header>
       <ul id="radio-log" class="log" aria-label="Mensagens recentes"></ul><div id="radio-phrases" class="phrases"></div>
     </aside>
     <div id="toast" class="toast" role="status" hidden></div>
+    <dialog id="wardrobe">
+      <form id="wardrobe-form" class="entry">
+        <header class="modal-head"><h2>Skins gratuitas</h2><button id="close-wardrobe" type="button" class="subtle">Fechar</button></header>
+        <fieldset><legend>Tripulante</legend><div id="crew-skins" class="skin-options"></div></fieldset>
+        <fieldset><legend>Criatura</legend><div id="monster-skins" class="skin-options"></div></fieldset>
+        <p id="wardrobe-error" class="error" role="alert"></p>
+        <button class="primary" type="submit">Salvar visual</button>
+      </form>
+    </dialog>
     <dialog id="exit"><h2>Sair da sala?</h2><p>Você sairá da rodada em andamento.</p><div class="exit-actions"><button id="cancel-exit" type="button">Continuar</button><button id="confirm-exit" type="button" class="primary">Sair</button></div></dialog>
     <section id="rotate" class="rotate" aria-label="Orientação do jogo">
       <div class="rotate-mark" aria-hidden="true"></div>

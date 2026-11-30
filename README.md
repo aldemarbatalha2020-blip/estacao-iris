@@ -4,15 +4,17 @@ Jogo online de dedução em primeira pessoa para 3 a 10 jogadores por sala. A es
 
 ## Como jogar
 
-1. Crie uma sala e copie o convite. Os outros jogadores entram pelo link ou pelo código de seis caracteres.
+1. Crie uma conta com apelido e senha. No armário, estão disponíveis cinco skins de tripulante e duas skins de criatura. Crie uma sala, escolha uma das 11 fases e compartilhe o código de seis caracteres. Depois da rodada, o anfitrião pode repetir a fase ou avançar para a próxima.
 2. Com pelo menos três pessoas conectadas, o anfitrião pode iniciar. Uma pessoa recebe o papel de impostor e as demais são tripulantes.
-3. Tripulantes restauram sistemas nos painéis indicados no mapa. O impostor pode invocar a criatura, mas não ataca diretamente e é imune a ela. A criatura segue os corredores e persegue apenas tripulantes.
+3. Tripulantes cooperam em 20 tarefas compartilhadas, visíveis no painel da partida. O impostor pode simular as tarefas, sabotar as luzes e invocar a criatura. A tripulação pode restaurar as luzes no Controle.
 4. Quando encontrar um rastro, denuncie para convocar uma reunião. Cada pessoa ativa pode votar uma vez ou pular. O Controle também permite convocar um alarme uma vez por jogador durante a rodada.
-5. A tripulação ganha ao concluir as tarefas ou identificar o impostor. O impostor ganha se a criatura eliminar todos os tripulantes ou se o tempo se esgotar.
+5. A partida dura até a tripulação terminar as 20 tarefas ou identificar o impostor, ou até a criatura eliminar todos os tripulantes. A votação da reunião tem o próprio prazo.
 
-No teclado, use **WASD** ou as **setas** para andar, **Shift** para correr como tripulante, **E** para interagir, **M** para o mapa e **Q** para o rádio. Clique no cenário para usar o mouse e pressione **Esc** para liberar o cursor.
+No teclado, use **WASD** ou as **setas** para andar, **Shift** para correr como tripulante, **Espaço** para pular, **C** ou **Ctrl** para agachar, **E** para interagir, **M** para o mapa e **Q** para o rádio. Clique no cenário para usar o mouse e pressione **Esc** para liberar o cursor.
 
-No celular, jogue na horizontal. Use o direcional virtual para andar e arraste o lado livre da cena para olhar. Segure **Correr** para avançar mais rápido ou toque para alternar a corrida. O rádio usa frases predefinidas.
+No celular, jogue na horizontal. Use o direcional virtual para andar e arraste o lado livre da cena para olhar. Segure **Correr** para avançar mais rápido ou toque para alternar a corrida. Toque em **Pular** para saltar e em **Agachar** para alternar a postura. No iPhone e no iPad, abra o endereço HTTPS no Safari. O Safari também oferece a opção de adicionar o jogo à Tela de Início.
+
+Durante a partida, toque em **Voz** e permita o acesso ao microfone. Jogadores vivos na mesma sala que ativaram a voz conseguem conversar quando estão próximos e sem parede entre eles. O servidor encaminha o áudio em tempo real e não grava as conversas. Use o rádio para enviar frases predefinidas.
 
 ## APK Android de teste
 
@@ -20,11 +22,13 @@ O app abre em tela cheia e usa o servidor online existente. O APK é compatível
 
 ## Servidor
 
-Use Node.js 22 ou mais recente. O jogo não tem dependências de instalação.
+Use Node.js 22.13 ou mais recente. No Windows, extraia o ZIP e abra **Testar no Windows.cmd**. Também é possível iniciar pelo terminal.
 
 ```sh
 npm test
 npm start
 ```
 
-Abra `http://localhost:10000`. A porta pode ser configurada pela variável `PORT`. O servidor mantém o estado das salas na memória e valida as ações de cada jogador. As salas são temporárias e desaparecem se o servidor reiniciar. O endpoint `/health` serve para conferir se o servidor está respondendo.
+Abra `http://localhost:10000`. A porta pode ser configurada pela variável `PORT`. As salas são temporárias. Localmente, as contas ficam em `data/accounts.sqlite`. Para publicar no Render, instale as dependências com `npm ci`, defina o segredo `IRIS_DATABASE_URL` com a conexão PostgreSQL da base dedicada e inicie com `npm start`. O endpoint `/health` também verifica a conexão com o banco. As senhas são armazenadas como hashes scrypt com salt individual.
+
+Para testar com três contas no mesmo computador, use perfis de navegador ou janelas privadas isoladas e entre na mesma sala. Para testar em outro dispositivo, use um endereço HTTPS confiável para habilitar o login e o microfone.

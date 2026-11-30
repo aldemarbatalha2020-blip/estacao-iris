@@ -17,24 +17,19 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version-file: '.node-version'
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
       - name: Testar servidor e controles
         run: npm test
+      - name: Preparar Android SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - name: Compilar e verificar APK
-        env:
-          ANDROID_HOME: /usr/local/lib/android/sdk
-        run: node android/build-apk.mjs dist/Estacao-Iris-1.1.0-teste.apk
+        run: node android/build-apk.mjs dist/Estacao-Iris-2.0.0-teste.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Estacao-Iris-1.1.0-teste
-          path: dist/Estacao-Iris-1.1.0-teste.apk
+          name: Estacao-Iris-2.0.0-teste
+          path: dist/Estacao-Iris-2.0.0-teste.apk
           if-no-files-found: error
-      - name: Preparar cópia verificável do APK
-        run: |
-          sha256sum dist/Estacao-Iris-1.1.0-teste.apk | sed 's/^/IRIS-SHA /'
-          base64 -w 160 dist/Estacao-Iris-1.1.0-teste.apk | sed 's/^/IRIS-APK /'
-          printf '\nIRIS-END\n'

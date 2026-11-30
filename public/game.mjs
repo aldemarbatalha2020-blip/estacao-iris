@@ -1,10 +1,17 @@
-import { CELL, grid, rooms, control, panels, phrases, move } from './station.mjs';
+import { CELL, phrases, move, stepMotion } from './station.mjs';
+import { levels, findLevel, nextLevel } from './levels.mjs';
 import { renderer } from './view.mjs';
 import { createTouchControls } from './touch.mjs';
+import { crewSkins, monsterSkins } from './wardrobe.mjs';
+import { createVoice } from './voice.mjs';
 
 const $ = id => document.getElementById(id);
 const canvas = $('station');
-const camera = { x: control.x - 5.3, y: 1.62, z: control.z + 5.4, angle: 1.95, pitch: 0.01 };
+const lobbyCamera = () => ({ x: level.control.x - Math.min(5.3, level.spawnRadius), y: 1.62,
+    z: level.control.z + Math.min(5.4, level.spawnRadius), angle: 2.45, pitch: 0.01 });
+let level = levels[0];
+const camera = lobbyCamera();
+const avatar = { x: camera.x, y: 0, vy: 0, z: camera.z, grounded: true, energy: 100, speed: 0, crouch: false };
 const pressed = new Set();
 const movementKeys = new Map([['w', 'w'], ['arrowup', 'w'], ['s', 's'], ['arrowdown', 's'],
     ['a', 'a'], ['arrowleft', 'a'], ['d', 'd'], ['arrowright', 'd'], ['shift', 'shift']]);
@@ -12,6 +19,18 @@ const flightNodes = new Map();
 let paint, state, token = '', stream, toastTimer, drag, lastFrame = performance.now(), serverOffset = 0;
 let listKey = '', logKey = '', phase = null, actionType = null, awaiting = false, lastSent = 0, moving = false;
 let audio, heard = false, touchTip = null;
+let jumpQueued = false, jumpLocal = false, sentCrouch = false, mobileCrouch = false, walkCycle = 0, lastJump = 0;
+let profile, taskKey = '', speakingTimer;
+const voice = createVoice({
+    send: data => request('/api/voice', data),
+    notify: flash,
+    status: name => {
+        clearTimeout(speakingTimer);
+        $('speaking').hidden = !name;
+        text('speaking', name ? `${name} está falando` : '');
+        if (name) speakingTimer = setTimeout(() => { $('speaking').hidden = true; }, 350);
+    }
+});
 
 function text(id, value) {
     const node = $(id);
@@ -37,6 +56,7 @@ async function request(path, data, auth = token, signal) {
 }
 
 function reset() {
+    voice.close();
     token = '';
     state = null;
     phase = null;
@@ -46,11 +66,13 @@ function reset() {
     sessionStorage.removeItem('iris.room');
     pressed.clear();
     touch.clear();
+    clearMovement();
+    level = levels[0];
+    Object.assign(camera, lobbyCamera());
     $('lobby').hidden = $('hud').hidden = $('meeting').hidden = $('result').hidden = true;
     $('map-panel').hidden = $('chat-panel').hidden = true;
     $('welcome').hidden = false;
     document.exitPointerLock?.();
-    $('name').focus();
 }
 
 function wakeAudio() {
@@ -146,6 +168,7 @@ function fillVotes() {
 }
 
 function drawMap() {
+    const { grid, rooms, features } = level;
     const map = $('map');
     const ctx = map.getContext('2d');
     const step = Math.min((map.width - 20) / grid[0].length, (map.height - 20) / grid.length);
@@ -154,15 +177,19 @@ function drawMap() {
     ctx.fillRect(0, 0, map.width, map.height);
     ctx.fillStyle = '#56513b';
     grid.forEach((row, z) => row.forEach((v, x) => { if (v) ctx.fillRect(start + x * step, start + z * step, step + 0.5, step + 0.5); }));
+    for (const feature of features.values()) {
+        ctx.fillStyle = feature.kind === 'low' ? '#438785' : '#ab6841';
+        ctx.fillRect(start + feature.x * step, start + feature.z * step, step, step);
+    }
     ctx.textAlign = 'center';
-    ctx.font = '700 13px system-ui';
+    ctx.font = `700 ${Math.min(13, step * 0.61)}px system-ui`;
     for (const r of rooms) {
         ctx.fillStyle = r.tone;
         ctx.globalAlpha = 0.33;
         ctx.fillRect(start + r.x * step, start + r.z * step, r.w * step, r.h * step);
         ctx.globalAlpha = 1;
         ctx.fillStyle = '#f4e7c7';
-        ctx.fillText(r.name, start + (r.x + r.w / 2) * step, start + (r.z + r.h / 2) * step);
+        ctx.fillText(r.name, start + (r.x + r.w / 2) * step, start + (r.z + r.h / 2) * step, r.w * step - 4);
     }
     if (!state) return;
     ctx.fillStyle = '#b3ebb5';
@@ -171,11 +198,12 @@ function drawMap() {
         ctx.arc(start + p.x / CELL * step, start + p.z / CELL * step, 4.3, 0, Math.PI * 2);
         ctx.fill();
     };
-    const pending = panels.filter(p => state.you.tasks.includes(p.id) && !state.you.done.includes(p.id));
+    const pending = level.tasks.filter(p => state.you.tasks.includes(p.id) && !state.you.done.includes(p.id));
     pending.forEach(point);
     ctx.fillStyle = '#ffcc75';
     point(state.you);
-    text('task-list', state.you.role === 'crew' ? pending.length ? 'Pendentes · ' + pending.map(p => `${p.name} (${p.room})`).join(' · ') : 'Suas tarefas já foram concluídas.' : 'O ponto amarelo mostra sua posição.');
+    const guide = state.you.role === 'crew' ? pending.length ? 'Pendentes · ' + pending.map(p => `${p.name} (${p.room})`).join(' · ') : 'Suas tarefas já foram concluídas.' : 'O ponto amarelo mostra sua posição.';
+    text('task-list', guide + (features.size ? ' | Verde-azulado: agache. Laranja: pule.' : ''));
 }
 
 function flyout(target) {
@@ -187,6 +215,7 @@ function flyout(target) {
         panel.hidden = false;
         pressed.clear();
         touch.clear();
+        clearMovement();
         document.exitPointerLock?.();
         if (target === 'map-panel') drawMap();
     }
@@ -196,7 +225,9 @@ function applyState(next) {
     const previous = state;
     state = next;
     serverOffset = state.serverTime - Date.now();
-    if (state.phase !== phase) {
+    const nextMap = findLevel(state.level) ?? levels[0];
+    if (state.phase !== phase || nextMap.id !== level.id) {
+        level = nextMap;
         const enter = state.phase === 'playing';
         phase = state.phase;
         $('welcome').hidden = true;
@@ -208,9 +239,13 @@ function applyState(next) {
         if (!enter) document.exitPointerLock?.();
         pressed.clear();
         touch.clear();
-        Object.assign(camera, { x: state.you.x, z: state.you.z, angle: state.you.angle, pitch: 0 });
+        clearMovement();
+        Object.assign(avatar, state.you);
+        Object.assign(camera, phase === 'lobby' ? lobbyCamera() : { x: state.you.x, y: (state.you.y ?? 0) + 1.62,
+            z: state.you.z, angle: state.you.angle, pitch: 0 });
         flightNodes.clear();
         listKey = '';
+        taskKey = '';
         if (enter) {
             canvas.focus({ preventScroll: true });
             if (touch.coarse.matches && previous?.phase !== 'meeting') {
@@ -221,10 +256,11 @@ function applyState(next) {
             if (previous?.phase !== 'meeting') flash(state.you.role === 'impostor' ? 'Você é o impostor. A criatura não pode atacar você.' : 'Você é tripulante. Consulte o mapa para encontrar suas tarefas.');
         }
     }
+    if ((previous?.phase === 'playing' && phase !== 'playing') || (previous?.you.alive && !state.you.alive)) voice.close();
     if (state.hunt && !heard) alarm();
     heard = state.hunt;
 
-    const list = JSON.stringify([state.phase, state.host, state.roster, state.meeting?.voted]);
+    const list = JSON.stringify([state.phase, state.level, state.host, state.roster, state.meeting?.voted]);
     if (listKey !== list) {
         listKey = list;
         if (phase === 'lobby') {
@@ -233,6 +269,9 @@ function applyState(next) {
             const connected = state.roster.filter(p => p.connected).length;
             text('count', `${connected} / ${state.max}`);
             const host = state.host === state.you.id;
+            $('level').value = level.id;
+            $('level').disabled = !host;
+            text('level-detail', `${level.hint} Criatura: ${level.monster.name}. ${level.monster.detail}`);
             $('start').disabled = !host || connected < state.min;
             text('waiting', connected < state.min ? `Faltam ${state.min - connected} para começar.` : host ? 'Você já pode iniciar a partida.' : 'Aguardando o anfitrião iniciar.');
         }
@@ -241,7 +280,10 @@ function applyState(next) {
             text('result-title', state.winner === 'crew' ? 'A tripulação venceu' : 'O impostor venceu');
             text('result-text', state.result);
             fillRoster('roles', true);
-            $('again').disabled = state.host !== state.you.id || state.roster.filter(p => p.connected).length < state.min;
+            const disabled = state.host !== state.you.id || state.roster.filter(p => p.connected).length < state.min;
+            $('again').disabled = disabled;
+            $('next-level').hidden = !nextLevel(level.id);
+            $('next-level').disabled = disabled;
         }
     }
     fillLog();
@@ -259,29 +301,101 @@ async function connect(asToken) {
             const response = await fetch('/api/events', { cache: 'no-store', signal: controller.signal, headers: { Authorization: `Bearer ${asToken}` } });
             if (response.status === 401) { reset(); flash('A sala expirou. Entre de novo com o código.'); return; }
             if (!response.ok || !response.body) throw new Error('Conexão indisponível.');
-            const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
             let pending = '';
             for (;;) {
                 const { value, done } = await reader.read();
                 if (done || token !== asToken) break;
-                pending += value;
+                pending += decoder.decode(value, { stream: true });
                 let split;
                 while ((split = pending.indexOf('\n\n')) >= 0) {
                     const line = pending.slice(0, split);
                     pending = pending.slice(split + 2);
                     if (line.startsWith('data: ')) applyState(JSON.parse(line.slice(6)));
+                    else if (line.startsWith('event: voice\ndata: ')) voice.receive(JSON.parse(line.slice(19)));
                 }
             }
         } catch (error) {
             if (controller.signal.aborted) return;
             flash(error.message || 'Reconectando à sala…');
         }
+        voice.clear();
         await new Promise(resolve => setTimeout(resolve, 1300));
     }
 }
 
 const invite = new URL(location.href).searchParams.get('sala')?.toUpperCase();
 if (/^[A-Z2-9]{6}$/.test(invite ?? '')) $('code').value = invite;
+
+function showProfile(next) {
+    profile = next;
+    $('account').hidden = Boolean(profile);
+    $('entry').hidden = !profile;
+    text('profile-name', profile?.name ?? '');
+}
+
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden || !token) return;
+    voice.close();
+    request('/api/voice', { enabled: false }).catch(() => {});
+});
+
+$('account').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (awaiting) return;
+    awaiting = true;
+    text('account-error', '');
+    try {
+        const endpoint = event.submitter?.value === 'register' ? '/api/register' : '/api/login';
+        showProfile(await request(endpoint, { name: $('name').value, password: $('password').value }, ''));
+        $('password').value = '';
+    } catch (error) { text('account-error', error.message); }
+    finally { awaiting = false; }
+});
+
+$('logout').addEventListener('click', async () => {
+    try { await request('/api/logout', {}, ''); showProfile(null); }
+    catch (error) { text('entry-error', error.message); }
+});
+
+function fillWardrobe(container, field, skins) {
+    $(container).replaceChildren(...Object.entries(skins).map(([id, skin]) => {
+        const label = add('label', skin.name);
+        const input = document.createElement('input');
+        input.type = 'radio';
+        input.name = field;
+        input.value = id;
+        input.checked = profile[field] === id;
+        label.prepend(input);
+        return label;
+    }));
+}
+
+$('open-wardrobe').addEventListener('click', () => {
+    fillWardrobe('crew-skins', 'crew', crewSkins);
+    fillWardrobe('monster-skins', 'monster', monsterSkins);
+    text('wardrobe-error', '');
+    $('wardrobe').showModal();
+});
+$('close-wardrobe').addEventListener('click', () => $('wardrobe').close());
+$('wardrobe-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    try {
+        showProfile(await request('/api/profile', Object.fromEntries(new FormData(event.currentTarget)), ''));
+        $('wardrobe').close();
+    } catch (error) { text('wardrobe-error', error.message); }
+});
+
+$('voice').addEventListener('click', async () => {
+    const button = $('voice');
+    button.disabled = true;
+    await voice.toggle();
+    button.disabled = false;
+});
+$('summon').addEventListener('click', () => sendAction('summon'));
+$('sabotage').addEventListener('click', () => sendAction('sabotage'));
+
 $('entry').addEventListener('submit', async e => {
     e.preventDefault();
     if (awaiting) return;
@@ -292,14 +406,17 @@ $('entry').addEventListener('submit', async e => {
     awaiting = true;
     text('entry-error', 'Conectando ao servidor…');
     try {
-        const room = await request('/api/room', { name: $('name').value, ...(joining ? { code } : {}) }, '');
+        const room = await request('/api/room', joining ? { code } : {}, '');
         token = room.token;
         logKey = '';
         sessionStorage.setItem('iris.session', token);
         sessionStorage.setItem('iris.room', room.state.code);
         applyState(room.state);
         connect(token);
-    } catch (error) { text('entry-error', error.message); }
+    } catch (error) {
+        if (error.status === 401) { showProfile(null); text('account-error', error.message); }
+        else text('entry-error', error.message);
+    }
     finally { awaiting = false; }
 });
 
@@ -314,8 +431,21 @@ $('copy').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(link.href); flash('Convite copiado.'); }
     catch { flash(`Compartilhe o código ${state.code}.`); }
 });
-$('start').addEventListener('click', () => sendAction('start'));
+$('start').addEventListener('click', () => sendAction('start', { level: $('level').value }));
 $('again').addEventListener('click', () => sendAction('start'));
+$('level').replaceChildren(...levels.map((l, i) => {
+    const option = add('option', i ? `${i}. ${l.name}` : l.name);
+    option.value = l.id;
+    return option;
+}));
+$('level').addEventListener('change', () => {
+    const selected = findLevel($('level').value);
+    if (selected) sendAction('level', { level: selected.id });
+});
+$('next-level').addEventListener('click', () => {
+    const next = nextLevel(level.id);
+    if (next) sendAction('start', { level: next.id });
+});
 $('leave-lobby').addEventListener('click', leave);
 $('leave-result').addEventListener('click', leave);
 $('leave-game').addEventListener('click', () => { document.exitPointerLock?.(); $('exit').showModal(); });
@@ -330,19 +460,45 @@ $('interact').addEventListener('click', () => { if (actionType) sendAction(actio
 const playing = () => state?.phase === 'playing' && $('chat-panel').hidden && $('map-panel').hidden && !$('exit').open && !touch.needsRotation;
 const touch = createTouchControls({ game: $('game'), joystick: $('joystick'), knob: $('stick-knob'), run: $('run'),
     fullscreen: $('fullscreen'), rotateHelp: $('rotate-help'), canMove: () => playing() && state.you.alive });
+
+function queueJump() {
+    if (!playing() || !state.you.alive) return;
+    jumpLocal = jumpQueued = true;
+    lastJump = performance.now();
+}
+
+function clearMovement() {
+    jumpLocal = jumpQueued = false;
+    mobileCrouch = false;
+    lastJump = 0;
+}
+
+$('jump').addEventListener('click', queueJump);
+$('crouch').addEventListener('click', () => {
+    if (playing() && state.you.alive) mobileCrouch = !mobileCrouch;
+});
 window.addEventListener('keydown', e => {
-    if (state?.phase !== 'playing' || (/INPUT|BUTTON/.test(e.target?.tagName) && document.pointerLockElement !== canvas)) return;
+    if (state?.phase !== 'playing' || (/INPUT|BUTTON|SELECT/.test(e.target?.tagName) && document.pointerLockElement !== canvas)) return;
     const key = e.key.toLowerCase();
     if (key === 'q' && !e.repeat) flyout('chat-panel');
     if (key === 'm' && !e.repeat) flyout('map-panel');
     if (!playing()) return;
+    if (key === ' ') {
+        e.preventDefault();
+        if (!e.repeat) queueJump();
+    }
+    if (key === 'c' || key === 'control') { pressed.add(key); e.preventDefault(); }
     if (key === 'e' && !e.repeat && actionType) sendAction(actionType);
     if (movementKeys.has(key)) { pressed.add(movementKeys.get(key)); e.preventDefault(); }
 });
-window.addEventListener('keyup', e => pressed.delete(movementKeys.get(e.key.toLowerCase())));
+window.addEventListener('keyup', e => {
+    const key = e.key.toLowerCase();
+    pressed.delete(movementKeys.get(key) ?? key);
+});
 function releaseControls() {
     pressed.clear();
     touch.clear();
+    clearMovement();
     drag = null;
 }
 window.addEventListener('blur', releaseControls);
@@ -379,19 +535,23 @@ for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
 document.addEventListener('mousemove', e => { if (playing() && document.pointerLockElement === canvas) look(e.movementX, e.movementY); });
 
 function currentInput() {
-    if (!playing() || !state.you.alive) return { x: 0, z: 0, angle: camera.angle, run: false };
+    if (!playing() || !state.you.alive) return { x: 0, z: 0, angle: camera.angle, run: false, crouch: false };
     const forward = Number(pressed.has('w')) - Number(pressed.has('s')) + touch.axis.forward;
     const side = Number(pressed.has('d')) - Number(pressed.has('a')) + touch.axis.side;
     const s = Math.sin(camera.angle), c = Math.cos(camera.angle);
     const norm = Math.max(1, Math.hypot(forward, side));
-    return { x: (forward * s + side * c) / norm, z: (forward * c - side * s) / norm, angle: camera.angle, run: pressed.has('shift') || touch.sprint };
+    return { x: (forward * s + side * c) / norm, z: (forward * c - side * s) / norm, angle: camera.angle,
+        run: pressed.has('shift') || touch.sprint, crouch: mobileCrouch || pressed.has('c') || pressed.has('control') };
 }
 
 setInterval(() => {
     if (!token || !state) return;
     const input = currentInput(), active = Boolean(input.x || input.z);
     const t = Date.now();
-    if (!active && !moving && t - lastSent < 1450) return;
+    if (!active && !moving && sentCrouch === input.crouch && !jumpQueued && t - lastSent < 1450) return;
+    input.jump = jumpQueued && playing() && state.you.alive;
+    jumpQueued = false;
+    sentCrouch = input.crouch;
     moving = active;
     lastSent = t;
     const asToken = token;
@@ -402,36 +562,66 @@ function showHud() {
     if (phase === 'meeting') { text('meeting-clock', duration(state.meeting.until)); return; }
     if (phase !== 'playing') return;
     const p = state.you;
+    text('area-label', level.name.toLocaleUpperCase('pt-BR'));
     text('area', p.area);
-    text('clock', duration(state.deadline));
     text('role', !p.alive ? 'OBSERVADOR' : p.role === 'impostor' ? 'IMPOSTOR' : 'TRIPULANTE');
     text('objective', !p.alive ? 'Rodada em andamento' : p.role === 'impostor' ? `Sistemas ${state.done}/${state.goal}` : `${state.done}/${state.goal} sistemas`);
     $('energy-wrap').hidden = !p.alive || p.role !== 'crew';
     $('energy').value = p.energy;
     $('danger').hidden = !state.hunt;
+    text('danger', '◈  ' + level.monster.name.toLocaleUpperCase('pt-BR') + ' EM CAÇA');
     $('touch').hidden = !p.alive;
     $('run').hidden = p.role !== 'crew';
+    $('crouch').setAttribute('aria-pressed', String(mobileCrouch || p.crouch));
+    $('stance').hidden = !p.crouch || !p.alive;
+    text('stance', 'Agachado');
     const a = p.actions;
-    actionType = p.working || !p.alive ? null : a.report ? 'report' : a.task ? 'task' : a.summon ? 'summon' : a.emergency ? 'emergency' : null;
+    const impostor = p.alive && p.role === 'impostor';
+    $('blackout').hidden = !state.blackout || p.role !== 'crew' || !p.alive;
+    $('summon').hidden = $('sabotage').hidden = !impostor;
+    $('summon').disabled = !a.summon;
+    $('sabotage').disabled = !a.sabotage;
+    $('voice').hidden = !p.alive;
+    $('voice').setAttribute('aria-pressed', String(voice.enabled));
+    text('voice', voice.enabled ? 'Voz ligada' : 'Voz');
+    const key = `${level.id}:${p.alive}:${p.role}:${p.done.join(',')}`;
+    if (key !== taskKey) {
+        taskKey = key;
+        $('task-board').hidden = !p.alive;
+        text('task-board-title', `${impostor ? 'Tarefas falsas' : 'Tarefas'} · ${p.done.length}/${state.goal}`);
+        $('hud-tasks').replaceChildren(...level.tasks.filter(task => p.tasks.includes(task.id)).map(task => {
+            const item = add('li', `${task.name} · ${task.room}`);
+            if (p.done.includes(task.id)) item.classList.add('completed');
+            return item;
+        }));
+    }
+    actionType = p.working || !p.alive ? null : a.report ? 'report' : a.repair ? 'repair' : a.task ? 'task' : a.emergency ? 'emergency' : null;
     let label = '';
     if (actionType === 'report') label = 'Denunciar rastro';
     if (actionType === 'task') label = a.task.name;
-    if (actionType === 'summon') label = 'Invocar criatura';
+    if (actionType === 'repair') label = 'Restaurar iluminação';
     if (actionType === 'emergency') label = 'Convocar reunião';
     $('interact').hidden = !label;
     text('interact', label ? label + (touch.coarse.matches ? '' : ' · E') : '');
-    text('nearest', p.working ? 'Restaurando sistema… fique perto do painel.' : !p.alive ? 'Você pode acompanhar a rodada e abrir o rádio.' :
-        p.role === 'impostor' && !a.summon && !state.hunt ? `Invocação em ${duration(p.readyAt)}` : '');
+    text('nearest', p.working ? 'Operação em andamento. Fique perto do painel.' : !p.alive ? 'Você pode acompanhar a rodada e abrir o rádio.' :
+        state.blackout && !impostor ? 'Sabotagem ativa. Restaure as luzes no Controle.' :
+        impostor && !a.summon && !state.hunt ? `Invocação em ${duration(p.readyAt)}` : '');
 }
 
 function smoothActors(list, dt) {
     const ids = new Set(list.map(p => p.id));
     for (const id of flightNodes.keys()) if (!ids.has(id)) flightNodes.delete(id);
     for (const p of list) {
-        const entity = flightNodes.get(p.id) ?? { ...p };
+        const entity = flightNodes.get(p.id) ?? { ...p, stance: Number(p.crouch), stride: 0 };
         const t = Math.min(1, dt * 15);
         entity.x += (p.x - entity.x) * t;
         entity.z += (p.z - entity.z) * t;
+        entity.y += ((p.y ?? 0) - entity.y) * t;
+        entity.speed += ((p.speed ?? 0) - entity.speed) * t;
+        entity.stance += (Number(p.crouch) - entity.stance) * t;
+        entity.stride += entity.speed * dt * 2.7;
+        entity.running = p.running;
+        entity.grounded = p.grounded;
         entity.angle = p.angle;
         flightNodes.set(p.id, entity);
     }
@@ -443,24 +633,32 @@ function frame(at) {
     lastFrame = at;
     if (!state) {
         camera.angle = 2.45 + Math.sin(at / 7200) * 0.12;
-    } else if (state.phase === 'playing') {
+    } else if (state.phase === 'playing' && dt > 0) {
         const input = currentInput();
         const p = state.you;
-        const speed = input.run && p.role === 'crew' && p.energy > 1 ? 7.2 : 4.65;
-        move(camera, input.x * speed * dt, input.z * speed * dt);
-        const dist = Math.hypot(p.x - camera.x, p.z - camera.z);
-        if (dist > 3.3) { camera.x = p.x; camera.z = p.z; }
-        else move(camera, (p.x - camera.x) * dt * 9, (p.z - camera.z) * dt * 9);
-        camera.y = 1.63 + ((input.x || input.z) ? Math.sin(at * 0.011) * 0.028 : 0);
+        avatar.energy = p.energy;
+        stepMotion(avatar, { ...input, run: input.run && p.role === 'crew', jump: jumpLocal }, dt, level);
+        jumpLocal = false;
+        const distance = Math.hypot(p.x - avatar.x, p.z - avatar.z);
+        if (distance > 3.3) Object.assign(avatar, p);
+        else move(avatar, (p.x - avatar.x) * dt * 9, (p.z - avatar.z) * dt * 9, 0.33, level, true);
+        if (at - lastJump > 180) avatar.y += ((p.y ?? 0) - avatar.y) * Math.min(1, dt * 7);
+        walkCycle += avatar.speed * dt * 2.85;
+        const bob = avatar.grounded ? Math.sin(walkCycle * 2) * Math.min(avatar.speed, 7.2) * (avatar.running ? 0.008 : 0.0048) : 0;
+        const eye = (avatar.crouch ? 0.91 : 1.62) + avatar.y + bob;
+        camera.y += (eye - camera.y) * Math.min(1, dt * 14);
+        camera.x = avatar.x;
+        camera.z = avatar.z;
     }
     if (state) showHud();
-    if (paint) paint(camera, state ? { ...state, world: smoothActors(state.world, dt) } : null, at / 1000);
+    if (paint) paint(camera, state ? { ...state, world: smoothActors(state.world, dt) } : null, at / 1000, level);
     requestAnimationFrame(frame);
 }
 
 try { paint = renderer(canvas); }
 catch (e) { text('entry-error', e.message || 'Seu navegador não conseguiu iniciar a cena 3D.'); }
 requestAnimationFrame(frame);
+request('/api/profile', undefined, '').then(showProfile).catch(error => text('account-error', error.message));
 const saved = sessionStorage.getItem('iris.session');
 if (saved && (!invite || sessionStorage.getItem('iris.room') === invite)) {
     token = saved;

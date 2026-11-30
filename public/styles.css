@@ -416,7 +416,7 @@ ul {
 
 .hud-top {
     display: grid;
-    grid-template-columns: minmax(100px,1fr) auto minmax(100px,1fr);
+    grid-template-columns: minmax(100px,1fr) minmax(100px,1fr);
     gap: 8px;
     top: max(13px,env(safe-area-inset-top));
     left: clamp(10px,2vw,24px);
@@ -443,14 +443,6 @@ ul {
 .readout strong {
     font-size: clamp(.83rem,2.1vw,1.22rem);
     letter-spacing: -.025em;
-}
-
-.readout.clock {
-    text-align: center;
-}
-
-.clock strong {
-    font-variant-numeric: tabular-nums;
 }
 
 .readout.objective {
@@ -495,6 +487,79 @@ ul {
 
 .hud-actions button {
     background: #25291fe8;
+}
+
+.hud-actions button[aria-pressed=true] {
+    border-color: #8ed4b7;
+    color: #c4f8e2;
+}
+
+.profile-line, .account-buttons, .skin-options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.profile-line strong { margin-right: auto; }
+.skin-options label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 3px 8px;
+    border: 1px solid #766a4b;
+    border-radius: 6px;
+    cursor: pointer;
+}
+.skin-options input { accent-color: #efbd6c; }
+#wardrobe { max-height: calc(100dvh - 24px); overflow: auto; }
+#wardrobe fieldset { border: 1px solid #776343; border-radius: 7px; }
+
+.task-board {
+    position: absolute;
+    top: calc(max(13px, env(safe-area-inset-top)) + 86px);
+    left: clamp(10px, 2vw, 24px);
+    width: min(250px, 32vw);
+    padding: 8px 10px;
+    border: 1px solid #9c8b5f91;
+    border-radius: 7px;
+    background: #171d16ed;
+    font-size: .82rem;
+    pointer-events: auto;
+}
+
+.task-board summary { cursor: pointer; font-weight: 700; }
+.task-board ul {
+    max-height: min(31vh, 225px);
+    margin: 6px 0 0;
+    padding-left: 17px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+}
+.task-board li { padding: 3px 1px; }
+.task-board .completed { color: #a4b6a2; text-decoration: line-through; }
+
+.blackout {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 50% 50%, #080a05a1 7%, #030603f5 53%);
+    pointer-events: none;
+}
+
+.hud-top, .task-board, .speaking, .crosshair, .danger, .nearest, .energy, .hud-actions {
+    z-index: 1;
+}
+.speaking {
+    position: absolute;
+    right: max(18px, env(safe-area-inset-right));
+    top: calc(max(13px, env(safe-area-inset-top)) + 78px);
+    padding: 5px 8px;
+    background: #17241be8;
+    color: #b9f2d5;
+    border-radius: 6px;
+    font-size: .78rem;
 }
 
 .hud-actions kbd {
@@ -552,6 +617,32 @@ ul {
     bottom: 38px;
     width: max-content;
 }
+
+.stage-choice {
+    display: grid;
+    gap: 5px;
+    margin: 12px 0;
+}
+
+.stage-choice select {
+    min-height: 42px;
+    max-width: 100%;
+    border: 1px solid #6b644b;
+    border-radius: 7px;
+    padding: 6px 10px;
+    font: inherit;
+    color: var(--white);
+    background: #1c211a;
+}
+
+.stage-choice p {
+    margin: 1px 0 3px;
+    color: var(--muted);
+    font-size: .84rem;
+    line-height: 1.44;
+}
+
+.result > button { width: 100%; }
 
 .touch {
     display: none;
