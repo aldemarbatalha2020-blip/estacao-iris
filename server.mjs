@@ -328,7 +328,7 @@ const assets = new Map(Object.entries({ '/': ['index.html', 'text/html'], '/styl
     '/game.mjs': ['game.mjs', 'text/javascript'], '/station.mjs': ['station.mjs', 'text/javascript'],
     '/view.mjs': ['view.mjs', 'text/javascript'], '/touch.mjs': ['touch.mjs', 'text/javascript'], '/levels.mjs': ['levels.mjs', 'text/javascript'],
     '/wardrobe.mjs': ['wardrobe.mjs', 'text/javascript'], '/voice.mjs': ['voice.mjs', 'text/javascript'],
-    '/voice-worklet.mjs': ['voice-worklet.mjs', 'text/javascript'] }));
+    '/voice-worklet.mjs': ['voice-worklet.mjs', 'text/javascript'], '/voice-codec.mjs': ['voice-codec.mjs', 'text/javascript'] }));
 
 async function body(req) {
     if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw invalid('Use conteúdo JSON.', 415);
@@ -370,7 +370,7 @@ export function createGameServer({ accountPath = ':memory:', databaseUrl } = {})
             if (method === 'GET' && path === '/health') {
                 try { await accounts.check(); }
                 catch { return respond(res, 503, { ok: false }); }
-                return respond(res, 200, { ok: true, version: '2.0.0' });
+                return respond(res, 200, { ok: true, version: '2.0.1' });
             }
             if (method === 'GET' && assets.has(path)) {
                 const [name, type] = assets.get(path);
@@ -452,11 +452,12 @@ export function createGameServer({ accountPath = ':memory:', databaseUrl } = {})
                         p.lastVoice = now();
                         const event = `event: voice\ndata: ${JSON.stringify({ from: p.id, name: p.name, audio: data.audio })}\n\n`;
                         for (const recipient of active(room)) {
-                            if (recipient !== p && recipient.voice && recipient.stream && recipient.stream.writableLength < 8192 &&
+                            if (recipient !== p && recipient.stream && recipient.stream.writableLength < 8192 &&
                                 Math.abs(recipient.y - p.y) < 3 && closeTo(room.level, p, recipient, 9)) recipient.stream.write(event);
                         }
                     }
                 }
+                return respond(res, 200, { enabled: p.voice && room.phase === 'playing' && p.alive && p.round });
             } else if (path === '/api/input') {
                 if (now() - p.lastInput < 28) return respond(res, 200, { ok: true });
                 p.lastInput = now();

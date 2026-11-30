@@ -173,7 +173,7 @@ test('tarefas falsas, sabotagem e voz são validadas durante uma partida de trê
     const payload = 'A'.repeat(1280);
     const controller = new AbortController();
     try {
-        for (const p of players) await call('/api/voice', { enabled: true }, p.token);
+        assert.equal((await call('/api/voice', { enabled: true }, impostor.token)).payload.enabled, true);
         const nearChunks = [], farChunks = [];
         function startListening(player, chunks) {
             return fetch(url + '/api/events', { signal: controller.signal, headers: { Authorization: `Bearer ${player.token}` } })
@@ -193,6 +193,7 @@ test('tarefas falsas, sabotagem e voz são validadas durante uma partida de trê
             assert.ok(nearChunks.join('').includes(`"from":"${impostor.id}"`));
             assert.ok(farChunks.join('').includes('data: '));
             assert.ok(!farChunks.join('').includes('event: voice'));
+            assert.equal((await call('/api/voice', { enabled: false }, impostor.token)).payload.enabled, false);
         } finally { controller.abort(); await Promise.all(subscribers.map(result => result.done)); }
     } finally { controller.abort(); }
 

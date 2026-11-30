@@ -22,6 +22,7 @@ let audio, heard = false, touchTip = null;
 let jumpQueued = false, jumpLocal = false, sentCrouch = false, mobileCrouch = false, walkCycle = 0, lastJump = 0;
 let profile, taskKey = '', speakingTimer;
 const voice = createVoice({
+    getAudio: wakeAudio,
     send: data => request('/api/voice', data),
     notify: flash,
     status: name => {
@@ -56,7 +57,8 @@ async function request(path, data, auth = token, signal) {
 }
 
 function reset() {
-    voice.close();
+    voice.stop();
+    voice.clear();
     token = '';
     state = null;
     phase = null;
@@ -75,12 +77,14 @@ function reset() {
     document.exitPointerLock?.();
 }
 
-function wakeAudio() {
+function wakeAudio(activate = true) {
+    if (!activate) return audio;
     try {
         const Audio = window.AudioContext || window.webkitAudioContext;
         if (!Audio) return;
         audio ??= new Audio();
-        if (audio.state === 'suspended') void audio.resume().catch(() => {});
+        if (audio.state !== 'running') void audio.resume().catch(() => {});
+        return audio;
     } catch { /* o jogo também funciona sem som */ }
 }
 
@@ -256,7 +260,10 @@ function applyState(next) {
             if (previous?.phase !== 'meeting') flash(state.you.role === 'impostor' ? 'Você é o impostor. A criatura não pode atacar você.' : 'Você é tripulante. Consulte o mapa para encontrar suas tarefas.');
         }
     }
-    if ((previous?.phase === 'playing' && phase !== 'playing') || (previous?.you.alive && !state.you.alive)) voice.close();
+    if ((previous?.phase === 'playing' && phase !== 'playing') || (previous?.you.alive && !state.you.alive)) {
+        voice.stop();
+        voice.clear();
+    }
     if (state.hunt && !heard) alarm();
     heard = state.hunt;
 
@@ -313,7 +320,9 @@ async function connect(asToken) {
                     const line = pending.slice(0, split);
                     pending = pending.slice(split + 2);
                     if (line.startsWith('data: ')) applyState(JSON.parse(line.slice(6)));
-                    else if (line.startsWith('event: voice\ndata: ')) voice.receive(JSON.parse(line.slice(19)));
+                    else if (line.startsWith('event: voice\ndata: ') && phase === 'playing' && state?.you.alive) {
+                        voice.receive(JSON.parse(line.slice('event: voice\ndata: '.length)));
+                    }
                 }
             }
         } catch (error) {
@@ -335,11 +344,8 @@ function showProfile(next) {
     text('profile-name', profile?.name ?? '');
 }
 
-document.addEventListener('visibilitychange', () => {
-    if (!document.hidden || !token) return;
-    voice.close();
-    request('/api/voice', { enabled: false }).catch(() => {});
-});
+document.addEventListener('visibilitychange', () => voice.setHidden(document.hidden));
+document.addEventListener('pointerdown', () => { if (token) wakeAudio(); }, { passive: true });
 
 $('account').addEventListener('submit', async event => {
     event.preventDefault();
@@ -387,12 +393,7 @@ $('wardrobe-form').addEventListener('submit', async event => {
     } catch (error) { text('wardrobe-error', error.message); }
 });
 
-$('voice').addEventListener('click', async () => {
-    const button = $('voice');
-    button.disabled = true;
-    await voice.toggle();
-    button.disabled = false;
-});
+$('voice').addEventListener('click', () => { void voice.toggle(); });
 $('summon').addEventListener('click', () => sendAction('summon'));
 $('sabotage').addEventListener('click', () => sendAction('sabotage'));
 
@@ -582,8 +583,8 @@ function showHud() {
     $('summon').disabled = !a.summon;
     $('sabotage').disabled = !a.sabotage;
     $('voice').hidden = !p.alive;
-    $('voice').setAttribute('aria-pressed', String(voice.enabled));
-    text('voice', voice.enabled ? 'Voz ligada' : 'Voz');
+    $('voice').setAttribute('aria-pressed', String(voice.phase === 'on'));
+    text('voice', voice.phase === 'on' ? 'Mic. ligado' : voice.phase === 'off' ? 'Ligar mic.' : 'Abrindo mic.…');
     const key = `${level.id}:${p.alive}:${p.role}:${p.done.join(',')}`;
     if (key !== taskKey) {
         taskKey = key;

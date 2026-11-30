@@ -14,7 +14,7 @@ No teclado, use **WASD** ou as **setas** para andar, **Shift** para correr como 
 
 No celular, jogue na horizontal. Use o direcional virtual para andar e arraste o lado livre da cena para olhar. Segure **Correr** para avançar mais rápido ou toque para alternar a corrida. Toque em **Pular** para saltar e em **Agachar** para alternar a postura. No iPhone e no iPad, abra o endereço HTTPS no Safari. O Safari também oferece a opção de adicionar o jogo à Tela de Início.
 
-Durante a partida, toque em **Voz** e permita o acesso ao microfone. Jogadores vivos na mesma sala que ativaram a voz conseguem conversar quando estão próximos e sem parede entre eles. O servidor encaminha o áudio em tempo real e não grava as conversas. Use o rádio para enviar frases predefinidas.
+Durante a partida, toque em **Ligar mic.** e permita o acesso ao microfone para falar. Você pode ouvir jogadores vivos que estejam próximos e sem uma parede entre vocês, mesmo com seu microfone desligado. O servidor encaminha o áudio em tempo real e não grava as conversas. Use o rádio para enviar frases predefinidas.
 
 ## APK Android de teste
 
