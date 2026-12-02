@@ -46,7 +46,7 @@ export function createSoundscape(getAudio) {
         for(const node of g.nodes){try{node.stop();}catch{/* já encerrado */}}
         g.nodes=[];
     }
-    function target(gain,value,g,constant=.14){gain.setTargetAtTime(value,g.ctx.currentTime,constant);}
+    function target(node,value,g,constant=.14){node.gain.setTargetAtTime(value,g.ctx.currentTime,constant);}
     function tone(g,at,from,to,level,life,type='sine',out=g.fx){
         const oscillator=g.ctx.createOscillator(),gain=g.ctx.createGain();
         oscillator.type=type;
