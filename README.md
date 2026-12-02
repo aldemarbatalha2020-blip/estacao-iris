@@ -1,12 +1,12 @@
-# Estação Íris
+# O Sepulcro de Vharûn
 
-Jogo online de dedução em primeira pessoa para 3 a 10 jogadores por sala. A estação, os personagens e a criatura são renderizados em 3D com WebGL.
+Jogo online de terror e dedução em primeira pessoa para 3 a 10 jogadores por sala. A estação foi construída sobre o túmulo de Vharûn. Um impostor tenta romper o selo enquanto a tripulação restaura os sistemas e descobre quem está por trás da sabotagem. A estação, os personagens e a criatura são renderizados em 3D com WebGL.
 
 ## Como jogar
 
 1. Crie uma conta com apelido e senha. No armário, estão disponíveis cinco skins de tripulante e duas skins de criatura. Crie uma sala, escolha uma das 11 fases e compartilhe o código de seis caracteres. Depois da rodada, o anfitrião pode repetir a fase ou avançar para a próxima.
 2. Com pelo menos três pessoas conectadas, o anfitrião pode iniciar. Uma pessoa recebe o papel de impostor e as demais são tripulantes.
-3. Tripulantes cooperam em 20 tarefas compartilhadas, visíveis no painel da partida. O impostor pode simular as tarefas, sabotar as luzes e invocar a criatura. A tripulação pode restaurar as luzes no Controle.
+3. Tripulantes cooperam em 20 tarefas compartilhadas, visíveis no painel da partida. O impostor pode simular as tarefas, sabotar as luzes e romper o selo para invocar a criatura. Quando ela estiver visível de perto, o HUD indica perigo imediato; paredes continuam ocultando a posição da criatura. A tripulação pode restaurar as luzes no Controle.
 4. Quando encontrar um rastro, denuncie para convocar uma reunião. Cada pessoa ativa pode votar uma vez ou pular. O Controle também permite convocar um alarme uma vez por jogador durante a rodada.
 5. A partida dura até a tripulação terminar as 20 tarefas ou identificar o impostor, ou até a criatura eliminar todos os tripulantes. A votação da reunião tem o próprio prazo.
 

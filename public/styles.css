@@ -828,3 +828,62 @@ dialog p {
     }
 }
 
+
+/* Vharûn: the seal stays decorative and never masks the controls. */
+:root {
+    --ink: #160e13;
+    --panel: #25171e;
+    --line: #785349;
+    --white: #f4eadc;
+    --amber: #e7ab80;
+    --aqua: #b8d0c3;
+    --alert: #ffb1a6;
+}
+.welcome {
+    background: linear-gradient(94deg,#160e13 6%,#160e13f3 38%,#2d141cad 63%,#1a10185e 100%);
+}
+.welcome .front, .welcome .signal { position: relative; z-index: 1; }
+.cover h1 {
+    display: grid;
+    gap: .07em;
+    font: 800 clamp(3.1rem,7.4vw,7.4rem)/.94 Georgia,"Times New Roman",serif;
+    letter-spacing: -.065em;
+    text-shadow: 0 .05em .35em #10090c;
+}
+.cover h1 .title-prefix {
+    font: 650 .30em/1.2 system-ui,sans-serif;
+    letter-spacing: .15em;
+}
+.cover h1 em { color: #efb18a; }
+.cover p { max-width: 37ch; }
+.seal-art {
+    position: absolute;
+    top: 46%; left: 73%;
+    width: min(39vw,57vh,620px);
+    aspect-ratio: 1;
+    transform: translate(-50%,-50%);
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    color: #e68c745c;
+    border: 1px solid #f3a5844d;
+    border-radius: 50%;
+    box-shadow: inset 0 0 55px #f2725525, 0 0 80px #e4735924;
+    background: repeating-radial-gradient(circle at center, transparent 0 19%, #eabb972a 19.2% 19.6%, transparent 20% 25%);
+}
+.seal-art::before, .seal-art::after {
+    content: "";
+    position: absolute;
+    inset: 14%;
+    transform: rotate(45deg);
+    border: 1px solid #eabb9759;
+}
+.seal-art::after { inset: 22%; transform: rotate(22.5deg); }
+.seal-art span { font: 500 clamp(2rem,11vw,9rem)/1 Georgia,serif; }
+.threat-near .vignette { background: radial-gradient(ellipse at center,transparent 35%,#320f1855 65%,#410b17c2 100%); }
+.danger.danger-near { background: #5d1c2a; color: #fff0df; border-color: #f9ab9b; }
+.energy.low-energy progress { accent-color: var(--alert); }
+.energy.low-energy span { color: var(--alert); }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+    .seal-art { left: 62%; opacity: .37; }
+}

@@ -4,8 +4,8 @@ import { center, grid, rooms, control, core, panels } from './station.mjs';
 const creature = (id, name, gait, sense, speed, burst, reach, tone, eyes, detail) =>
     Object.freeze({ id, name, gait, sense, speed, burst, reach, tone, eyes, detail });
 
-export const originalCreature = creature('original', 'A Criatura', 'stride', 'lure', 6.8, 0, 0.96,
-    '#292329', '#f06949', 'Segue primeiro o sinal da invocação.');
+export const originalCreature = creature('original', 'Vharûn', 'stride', 'lure', 6.8, 0, 0.96,
+    '#292329', '#f06949', 'Segue primeiro o sinal da invocação. Use esse tempo para sair do corredor.');
 
 const silhouettes = [
     creature('sussurro', 'Sussurro', 'stalker', 'standing', 5.9, 1.2, 0.93, '#315557', '#8dffdc', 'Prefere alvos em pé. Agachar ajuda a passar despercebido.'),
@@ -122,7 +122,7 @@ function addTasks(level) {
 }
 
 export const levels = Object.freeze([
-    Object.freeze({ id: 'estacao-iris', name: 'Estação Íris · Original', hint: 'A planta original da estação de pesquisa.',
+    Object.freeze({ id: 'estacao-iris', name: 'Sepulcro Zero', hint: 'A estação de pesquisa foi erguida sobre a primeira prisão de Vharûn.',
         grid, rooms, control, core, panels, features: new Map(), spawnRadius: 4.5, motif: 'station', monster: originalCreature,
         palette: Object.freeze({ wall: '#c0a371', floor: '#897151', ceiling: '#766451', light: '#fff1bb', trim: '#8d7449' }) }),
     ...plans.map((plan, i) => build(plan, silhouettes[i]))

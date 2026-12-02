@@ -74,6 +74,8 @@ function reset() {
     $('lobby').hidden = $('hud').hidden = $('meeting').hidden = $('result').hidden = true;
     $('map-panel').hidden = $('chat-panel').hidden = true;
     $('welcome').hidden = false;
+    $('game').classList.remove('threat-near');
+    heard = false;
     document.exitPointerLock?.();
 }
 
@@ -239,6 +241,7 @@ function applyState(next) {
         $('hud').hidden = !enter;
         $('meeting').hidden = phase !== 'meeting';
         $('result').hidden = phase !== 'ended';
+        if (!enter) $('game').classList.remove('threat-near');
         $('chat-panel').hidden = $('map-panel').hidden = true;
         if (!enter) document.exitPointerLock?.();
         pressed.clear();
@@ -257,7 +260,7 @@ function applyState(next) {
                 $('touch-tip').hidden = false;
                 touchTip = setTimeout(() => { $('touch-tip').hidden = true; }, 4600);
             }
-            if (previous?.phase !== 'meeting') flash(state.you.role === 'impostor' ? 'Você é o impostor. A criatura não pode atacar você.' : 'Você é tripulante. Consulte o mapa para encontrar suas tarefas.');
+            if (previous?.phase !== 'meeting') flash(state.you.role === 'impostor' ? 'Você é o impostor. Rompa o selo e finja cumprir tarefas. A criatura não ataca você.' : 'Você é tripulante. Abra o mapa para localizar os painéis. Conserve o fôlego para a fuga.');
         }
     }
     if ((previous?.phase === 'playing' && phase !== 'playing') || (previous?.you.alive && !state.you.alive)) {
@@ -569,8 +572,17 @@ function showHud() {
     text('objective', !p.alive ? 'Rodada em andamento' : p.role === 'impostor' ? `Sistemas ${state.done}/${state.goal}` : `${state.done}/${state.goal} sistemas`);
     $('energy-wrap').hidden = !p.alive || p.role !== 'crew';
     $('energy').value = p.energy;
+    const lowEnergy = p.alive && p.role === 'crew' && p.energy <= 24;
+    $('energy-wrap').classList.toggle('low-energy', lowEnergy);
+    text('energy-label', lowEnergy ? 'Fôlego baixo' : 'Fôlego');
+    // The server only shares the monster when it is in line of sight.
+    const closeThreat = p.alive && p.role === 'crew' && Boolean(state.monster &&
+        Math.hypot(state.monster.x - p.x, state.monster.z - p.z) <= 7);
+    $('game').classList.toggle('threat-near', closeThreat);
+    $('danger').classList.toggle('danger-near', closeThreat);
     $('danger').hidden = !state.hunt;
-    text('danger', '◈  ' + level.monster.name.toLocaleUpperCase('pt-BR') + ' EM CAÇA');
+    text('danger', closeThreat ? 'CRIATURA PERTO · PROCURE ABRIGO' :
+        'SELO ROMPIDO · ' + level.monster.name.toLocaleUpperCase('pt-BR') + ' EM CAÇA');
     $('touch').hidden = !p.alive;
     $('run').hidden = p.role !== 'crew';
     $('crouch').setAttribute('aria-pressed', String(mobileCrouch || p.crouch));

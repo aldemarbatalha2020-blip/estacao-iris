@@ -133,7 +133,7 @@ public final class MainActivity extends Activity {
         panel.setBackgroundColor(BACKGROUND);
 
         TextView title = new TextView(this);
-        title.setText("Estação Íris");
+        title.setText("O Sepulcro de Vharûn");
         title.setTextColor(GOLD);
         title.setTextSize(29);
         title.setGravity(Gravity.CENTER);

@@ -370,7 +370,7 @@ export function createGameServer({ accountPath = ':memory:', databaseUrl } = {})
             if (method === 'GET' && path === '/health') {
                 try { await accounts.check(); }
                 catch { return respond(res, 503, { ok: false }); }
-                return respond(res, 200, { ok: true, version: '2.0.1' });
+                return respond(res, 200, { ok: true, version: '2.1.0' });
             }
             if (method === 'GET' && assets.has(path)) {
                 const [name, type] = assets.get(path);
@@ -511,7 +511,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const port = Number(process.env.PORT || 10000);
     server.listen(port, '0.0.0.0', () => {
         const localUrl = `http://localhost:${port}/`;
-        console.log(`Estação Íris pronta em ${localUrl}`);
+        console.log(`O Sepulcro de Vharûn pronto em ${localUrl}`);
         if (process.platform === 'win32' && process.argv.includes('--abrir')) {
             execFile('rundll32.exe', ['url.dll,FileProtocolHandler', localUrl], error => {
                 if (error) console.log(`Abra ${localUrl} no navegador.`);

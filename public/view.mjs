@@ -28,17 +28,18 @@ varying vec3 vColor;
 varying float vDistance;
 uniform float uTime;
 uniform float uHunt;
+uniform float uReduceMotion;
 void main() {
   vec2 lamp = mod(vPoint.xz, 3.0)-vec2(1.5);
   float bloom = 1.0-clamp(length(lamp)*0.18,0.0,0.48);
   vec2 grain = floor((vPoint.xz+vPoint.yy*0.77)*23.0);
   float grit = fract(sin(dot(grain,vec2(47.43, 29.17)))*173.7);
-  float flicker = 1.0 - step(0.96,sin(uTime*1.63 + floor(vPoint.x/6.0)))*0.24;
+  float flicker = 1.0 - (1.0-uReduceMotion)*step(0.96,sin(uTime*1.63 + floor(vPoint.x/6.0)))*0.20;
   float intensity = (bloom*0.74+0.26)*flicker;
-  float fog = clamp((vDistance-8.0)/31.0,0.0,0.93);
+  float fog = clamp((vDistance-8.0)/mix(30.0,24.0,uHunt),0.0,0.91);
   vec3 color = vColor*intensity*(0.93+grit*0.13);
   color = mix(color,vec3(color.r*1.17,color.g*0.61,color.b*0.53),uHunt*0.41);
-  gl_FragColor = vec4(mix(color,vec3(0.078,0.10,0.09),fog),1.0);
+  gl_FragColor = vec4(mix(color,mix(vec3(0.071,0.050,0.070),vec3(0.125,0.046,0.059),uHunt),fog),1.0);
 }`;
 
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -263,9 +264,10 @@ export function renderer(canvas) {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);
     gl.enable(gl.DEPTH_TEST);
-    gl.clearColor(0.075, 0.09, 0.078, 1);
+    gl.clearColor(0.071, 0.050, 0.070, 1);
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const attrs = ['aPoint', 'aColor'].map(n => gl.getAttribLocation(program, n));
-    const uniforms = Object.fromEntries(['uEye', 'uForward', 'uRight', 'uUp', 'uAspect', 'uTime', 'uHunt'].map(n => [n, gl.getUniformLocation(program, n)]));
+    const uniforms = Object.fromEntries(['uEye', 'uForward', 'uRight', 'uUp', 'uAspect', 'uTime', 'uHunt', 'uReduceMotion'].map(n => [n, gl.getUniformLocation(program, n)]));
     const staticBuffer = gl.createBuffer(), dynamicBuffer = gl.createBuffer();
     let activeLevel = '', stationCount = 0;
     const draw = (buffer, count) => {
@@ -297,6 +299,7 @@ export function renderer(canvas) {
         gl.uniform3f(uniforms.uUp, -s * ps, pc, -c * ps);
         gl.uniform1f(uniforms.uAspect, width / height);
         gl.uniform1f(uniforms.uTime, time);
+        gl.uniform1f(uniforms.uReduceMotion, reduceMotion.matches ? 1 : 0);
         gl.uniform1f(uniforms.uHunt, state?.hunt ? 1 : 0);
         draw(staticBuffer, stationCount);
         const objects = [];
