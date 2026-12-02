@@ -179,6 +179,65 @@ function tileDetail(scene, x,z,mx,mz,biome) {
     }
 }
 
+function controlStation(scene, point, biome, trim) {
+    const {x,z}=point;
+    const b=(a,y,c,w,h,d,t,angle=0)=>box(scene,x+a,y,z+c,w,h,d,typeof t==='string'?color(t):t,angle);
+    const glow='#ffab7f';
+    const lamp=(a,y,c)=>b(a,y,c,.25,.10,.25,glow);
+    switch(biome) {
+        case 'hospital':
+            for(const side of [-.77,.77]) for(const leg of [-.31,.31]) b(side,0,leg,.08,.79,.08,'#92a2a1');
+            b(0,.77,0,1.8,.11,.86,'#b5bfad');
+            b(.23,.88,-.18,.59,.41,.12,'#607c7d'); b(.23,.95,-.106,.45,.27,.02,'#a3cab6');
+            lamp(-.51,.9,.16); break;
+        case 'foundry':
+            b(0,0,0,1.73,.39,1.2,'#593a36'); b(0,.39,.11,1.44,.49,.84,'#85533f');
+            b(-.43,.75,.13,.10,.72,.10,'#c58565',.3); b(-.43,1.45,.13,.24,.11,.20,glow);
+            for(const dx of [.1,.41]) b(dx,.87,.17,.18,.13,.16,'#d2a17c');
+            break;
+        case 'sewer':
+            b(0,0,.28,.37,1.44,.31,'#687c63'); b(0,.64,0,.14,.69,.13,'#a4906c'); b(0,.9,0,.69,.12,.14,'#a4906c');
+            b(-.34,.71,0,.11,.49,.13,'#a4906c'); b(.34,.71,0,.11,.49,.13,'#a4906c');
+            b(0,1.20,0,.69,.12,.14,'#a4906c'); lamp(0,1.46,.28); break;
+        case 'hotel':
+            b(0,0,0,2.73,.91,.79,'#8b614e'); b(0,.92,0,2.91,.12,.99,'#b18b70');
+            b(-1.04,1.04,.08,.07,.47,.07,'#bc9a71');
+            spire(scene,x-1.04,1.40,z+.08,.42,.36,color('#e7b288'));
+            lamp(.58,1.04,.16); break;
+        case 'frost':
+            for(const dx of [-.76,.76]) b(dx,0,0,.16,2.68,.21,'#7a8997');
+            b(0,2.62,0,1.82,.23,.27,'#8c9caa');
+            spire(scene,x,1.3,z,.82,.84,color('#bab0a2')); b(0,2.02,0,.12,.60,.11,'#9ba5aa');
+            lamp(0,1.24,0); break;
+        case 'forest':
+            for(let i=0;i<8;i++){const a=i*Math.PI/4;b(Math.cos(a)*.64,0,Math.sin(a)*.64,.29,.21,.29,'#796855',a);}
+            b(0,.08,0,1,.14,.18,'#795040',.58); b(0,.21,0,1,.14,.18,'#6b4639',-.58);
+            spire(scene,x,.34,z,.64,1.03,color('#f87d51'),.09);
+            spire(scene,x+.16,.39,z,.31,.59,color('#ffc787'),-.09);
+            break;
+        case 'airfield':
+            b(0,0,0,1.38,.36,.87,'#6f686e'); b(0,.36,0,.79,.44,.61,'#8d827f');
+            b(0,.81,-.16,.73,.27,.30,'#637b83'); b(0,.98,-.25,.14,1.23,.12,'#988078');
+            b(0,1.65,-.25,.68,.07,.11,'#b09b8a'); lamp(.31,.90,.15); break;
+        case 'harbor':
+            for(const side of [-.72,.72]) b(side,0,0,.24,1.29,.24,'#8b6450');
+            b(0,.84,0,1.67,.18,.63,'#a2785d');
+            b(0,1.05,0,.38,.47,.37,'#f0bd81'); spire(scene,x,1.46,z,.56,.31,color('#946153')); break;
+        case 'cave':
+            for(const dx of [-.42,0,.43]) spire(scene,x+dx,0,z+dx*.6,.54,1.52+Math.abs(dx)*.96,color(dx===0?'#c2a0df':'#896bad'),dx*.36);
+            lamp(.22,.28,.48); break;
+        case 'cathedral':
+            for(const dx of [-.78,.78]) b(dx,0,0,.24,.92,.61,'#82748b');
+            b(0,.83,0,2.29,.18,.87,'#a38b9b');
+            for(const dx of [-.85,-.63,.64,.85]) { b(dx,1.01,0,.10,.28,.10,'#d6baa7'); lamp(dx,1.29,0); }
+            b(0,1.01,-.16,.63,.17,.42,'#8a5c6a'); break;
+        default:
+            b(0,0,0,1.11,.23,1.85,multiply(trim,.55));
+            b(0,.21,0,.87,.66,1.48,trim); b(0,.86,0,1.05,.14,1.64,multiply(trim,1.18));
+            b(0,.999,.12,.055,.02,.84,glow,.18);
+    }
+}
+
 export function buildStation(level) {
     const { grid, rooms, panels, control, core, palette } = level;
     const biome = biomes[level.biome] ?? biomes.tomb;
@@ -257,9 +316,7 @@ export function buildStation(level) {
         box(scene,panel.x,.81,panel.z,1.06,.16,.72,multiply(trim,1.28));
         box(scene,panel.x,.976,panel.z,.74,.017,.44,color('#69c1a6'));
     }
-    box(scene,control.x,0,control.z,1.8,.77,1.7,multiply(trim,.68));
-    box(scene,control.x,.77,control.z,2.08,.16,1.98,trim);
-    box(scene,control.x,.93,control.z,.45,.09,.45,color('#ed8b66'));
+    controlStation(scene,control,level.biome,trim);
     box(scene,core.x,0,core.z,1.85,.045,1.85,color('#634652'));
     return new Float32Array(scene);
 }
