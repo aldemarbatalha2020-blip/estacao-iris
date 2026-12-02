@@ -247,7 +247,7 @@ function creature(out, p, time, level) {
     part(0.13, 2.14, 0.405, 0.075, 0.062, 0.02, ember);
 }
 
-export function renderer(canvas) {
+export function renderer(canvas, { preview = false } = {}) {
     const gl = canvas.getContext('webgl', { alpha: false, antialias: true });
     if (!gl) throw new Error('WebGL indisponível. Abra o jogo em um navegador com aceleração gráfica.');
     const load = (kind, source) => {
@@ -279,7 +279,7 @@ export function renderer(canvas) {
         gl.drawArrays(gl.TRIANGLES, 0, count / 6);
     };
     return (camera, state, time, level = levels[0]) => {
-        if (activeLevel !== level.id) {
+        if (!preview && activeLevel !== level.id) {
             const station = buildStation(level);
             gl.bindBuffer(gl.ARRAY_BUFFER, staticBuffer);
             gl.bufferData(gl.ARRAY_BUFFER, station, gl.STATIC_DRAW);
@@ -301,7 +301,7 @@ export function renderer(canvas) {
         gl.uniform1f(uniforms.uTime, time);
         gl.uniform1f(uniforms.uReduceMotion, reduceMotion.matches ? 1 : 0);
         gl.uniform1f(uniforms.uHunt, state?.hunt ? 1 : 0);
-        draw(staticBuffer, stationCount);
+        if (!preview) draw(staticBuffer, stationCount);
         const objects = [];
         for (const p of state?.world ?? []) figure(objects, p);
         for (const q of state?.bodies ?? []) {
@@ -309,6 +309,15 @@ export function renderer(canvas) {
             box(objects, q.x - 0.31, 0.04, q.z - 0.39, 0.33, 0.16, 0.34, color('#bfbba3'), 0.57);
         }
         if (state?.monster) creature(objects, state.monster, time, level);
+        if (preview) {
+            box(objects, 0, -0.14, 0, 2.5, 0.12, 2.5, color('#4c3445'));
+            if (state?.display?.field === 'crew') {
+                figure(objects, { x: 0, y: 0, z: 0, angle: state.display.angle, skin: state.display.skin,
+                    color: '#ddab82', running: false, grounded: true, speed: 0, stance: 0, stride: 0 });
+            } else if (state?.display?.field === 'monster') {
+                creature(objects, { x: 0, z: 0, angle: state.display.angle, skin: state.display.skin, speed: 0 }, time, level);
+            }
+        }
         if (objects.length) {
             gl.bindBuffer(gl.ARRAY_BUFFER, dynamicBuffer);
             gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(objects), gl.DYNAMIC_DRAW);

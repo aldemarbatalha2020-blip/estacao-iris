@@ -129,8 +129,21 @@
     <dialog id="wardrobe">
       <form id="wardrobe-form" class="entry">
         <header class="modal-head"><h2>Skins gratuitas</h2><button id="close-wardrobe" type="button" class="subtle">Fechar</button></header>
-        <fieldset><legend>Tripulante</legend><div id="crew-skins" class="skin-options"></div></fieldset>
-        <fieldset><legend>Criatura</legend><div id="monster-skins" class="skin-options"></div></fieldset>
+        <div class="wardrobe-layout">
+          <figure class="skin-preview">
+            <canvas id="skin-preview-canvas" aria-label="Prévia 3D da skin selecionada" role="img"></canvas>
+            <div id="skin-preview-fallback" class="skin-preview-fallback" hidden aria-hidden="true"><span></span></div>
+            <figcaption><small id="skin-kind">Tripulante</small><strong id="skin-name" aria-live="polite"></strong></figcaption>
+            <div class="skin-preview-controls">
+              <button type="button" id="skin-turn-left" aria-label="Girar prévia para a esquerda">↶</button>
+              <button type="button" id="skin-turn-right" aria-label="Girar prévia para a direita">↷</button>
+            </div>
+          </figure>
+          <div class="wardrobe-options">
+            <fieldset><legend>Tripulante</legend><div id="crew-skins" class="skin-options"></div></fieldset>
+            <fieldset><legend>Criatura</legend><div id="monster-skins" class="skin-options"></div></fieldset>
+          </div>
+        </div>
         <p id="wardrobe-error" class="error" role="alert"></p>
         <button class="primary" type="submit">Salvar visual</button>
       </form>

@@ -369,6 +369,29 @@ $('logout').addEventListener('click', async () => {
     catch (error) { text('entry-error', error.message); }
 });
 
+const skinPreview = { field: 'crew', skin: 'aurora', angle: 0.32 };
+let drawSkin, skinFrame = null;
+const skinMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function showSkin(field, id) {
+    const skin = (field === 'crew' ? crewSkins : monsterSkins)[id];
+    if (!skin) return;
+    Object.assign(skinPreview, { field, skin: id, angle: 0.32 });
+    text('skin-name', skin.name);
+    text('skin-kind', field === 'crew' ? 'Tripulante' : 'Criatura');
+    const fallback = $('skin-preview-fallback');
+    fallback.style.setProperty('--skin-tone', skin.suit ?? skin.tone);
+    fallback.style.setProperty('--skin-helmet', skin.helmet ?? skin.tone);
+    fallback.style.setProperty('--skin-eyes', skin.visor ?? skin.eyes);
+    fallback.dataset.kind = field;
+}
+function previewFrame(at) {
+    if (!$('wardrobe').open || !drawSkin) { skinFrame = null; return; }
+    const angle = skinPreview.angle + (skinMotion.matches ? 0 : Math.sin(at / 1250) * .45);
+    drawSkin({ x: .16, y: 1.4, z: 3.2, angle: Math.atan2(-.16, -3.2), pitch: -.10 },
+        { display: { ...skinPreview, angle } }, at / 1000, levels[0]);
+    skinFrame = requestAnimationFrame(previewFrame);
+}
+
 function fillWardrobe(container, field, skins) {
     $(container).replaceChildren(...Object.entries(skins).map(([id, skin]) => {
         const label = add('label', skin.name);
@@ -377,7 +400,12 @@ function fillWardrobe(container, field, skins) {
         input.name = field;
         input.value = id;
         input.checked = profile[field] === id;
-        label.prepend(input);
+        const swatch = add('span', '');
+        swatch.className = 'skin-swatch';
+        swatch.style.setProperty('--skin-swatch', skin.suit ?? skin.tone);
+        swatch.setAttribute('aria-hidden', 'true');
+        input.addEventListener('change', () => { if (input.checked) showSkin(field, id); });
+        label.prepend(input, swatch);
         return label;
     }));
 }
@@ -387,7 +415,16 @@ $('open-wardrobe').addEventListener('click', () => {
     fillWardrobe('monster-skins', 'monster', monsterSkins);
     text('wardrobe-error', '');
     $('wardrobe').showModal();
+    showSkin('crew', profile.crew in crewSkins ? profile.crew : 'aurora');
+    try { drawSkin ??= renderer($('skin-preview-canvas'), { preview: true }); } catch { /* use palette preview */ }
+    $('skin-preview-canvas').hidden = !drawSkin;
+    $('skin-preview-fallback').hidden = Boolean(drawSkin);
+    $('skin-turn-left').disabled = $('skin-turn-right').disabled = !drawSkin;
+    if (drawSkin && skinFrame === null) skinFrame = requestAnimationFrame(previewFrame);
 });
+for (const [id, amount] of [['skin-turn-left', -.45], ['skin-turn-right', .45]]) {
+    $(id).addEventListener('click', () => { skinPreview.angle += amount; });
+}
 $('close-wardrobe').addEventListener('click', () => $('wardrobe').close());
 $('wardrobe-form').addEventListener('submit', async event => {
     event.preventDefault();
@@ -665,7 +702,7 @@ function frame(at) {
         camera.z = avatar.z;
     }
     if (state) showHud();
-    if (paint) paint(camera, state ? { ...state, world: smoothActors(state.world, dt) } : null, at / 1000, level);
+    if (paint && !$('wardrobe').open) paint(camera, state ? { ...state, world: smoothActors(state.world, dt) } : null, at / 1000, level);
     requestAnimationFrame(frame);
 }
 
