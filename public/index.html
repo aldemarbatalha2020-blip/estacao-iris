@@ -15,6 +15,7 @@
   <main id="game" aria-label="O Sepulcro de Vharûn">
     <canvas id="station" tabindex="-1" aria-label="Vista 3D em primeira pessoa de O Sepulcro de Vharûn"></canvas>
     <div class="vignette" aria-hidden="true"></div>
+    <div id="hud-safe-area" aria-hidden="true"></div>
     <section id="welcome" class="welcome">
       <div class="front">
         <header class="brand"><span class="brand-icon" aria-hidden="true">◈</span> ARQUIVO PROIBIDO · PROTOCOLO DO SELO</header>
@@ -22,6 +23,7 @@
           <h1><span class="title-prefix">O Sepulcro de</span><em>Vharûn</em></h1>
           <p>A estação foi erguida sobre um túmulo. Restaure os sistemas e descubra quem quer romper o selo de Vharûn.</p>
           <div class="facts"><span>3–10 jogadores</span><span>Primeira pessoa</span><span>Online</span></div>
+          <button type="button" class="hud-editor-opener subtle" data-open-hud-editor>Editar HUD</button>
         </div>
         <div class="access">
         <form id="account" class="entry">
@@ -59,6 +61,7 @@
           <p id="level-detail"></p>
         </div>
         <p id="waiting"></p>
+        <button type="button" class="hud-editor-opener subtle" data-open-hud-editor>Editar HUD</button>
         <button id="start" type="button" class="primary">Iniciar partida</button>
       </div>
     </section>
@@ -131,6 +134,24 @@
         <p id="wardrobe-error" class="error" role="alert"></p>
         <button class="primary" type="submit">Salvar visual</button>
       </form>
+    </dialog>
+    <dialog id="hud-editor" aria-labelledby="hud-editor-title">
+      <div class="hud-editor-inner">
+        <div class="hud-editor-settings">
+          <h2 id="hud-editor-title">Editar HUD</h2>
+          <p class="hud-editor-help">Arraste os controles na prévia. O layout fica salvo neste aparelho.</p>
+          <strong id="hud-selection">Direcional</strong>
+          <label for="hud-size">Tamanho <output id="hud-size-value">100%</output></label>
+          <input id="hud-size" type="range" min="85" max="145" value="100" step="5">
+          <label for="hud-opacity">Opacidade <output id="hud-opacity-value">100%</output></label>
+          <input id="hud-opacity" type="range" min="35" max="100" value="100" step="5">
+          <div class="hud-editor-buttons">
+            <button type="button" id="hud-left-hand">Canhoto</button><button type="button" id="hud-reset">Padrão</button>
+            <button type="button" id="hud-cancel">Cancelar</button><button type="button" id="hud-save" class="primary">Salvar</button>
+          </div>
+        </div>
+        <div id="hud-editor-stage" class="hud-editor-stage" role="group" aria-label="Prévia e posição dos controles"></div>
+      </div>
     </dialog>
     <dialog id="exit"><h2>Sair da sala?</h2><p>Você sairá da rodada em andamento.</p><div class="exit-actions"><button id="cancel-exit" type="button">Continuar</button><button id="confirm-exit" type="button" class="primary">Sair</button></div></dialog>
     <section id="rotate" class="rotate" aria-label="Orientação do jogo">

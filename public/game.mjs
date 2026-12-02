@@ -4,6 +4,7 @@ import { renderer } from './view.mjs';
 import { createTouchControls } from './touch.mjs';
 import { crewSkins, monsterSkins } from './wardrobe.mjs';
 import { createVoice } from './voice.mjs';
+import { createHudLayout } from './hud-layout.mjs';
 
 const $ = id => document.getElementById(id);
 const canvas = $('station');
@@ -667,6 +668,9 @@ function frame(at) {
     if (paint) paint(camera, state ? { ...state, world: smoothActors(state.world, dt) } : null, at / 1000, level);
     requestAnimationFrame(frame);
 }
+
+createHudLayout({ game: $('game'), dialog: $('hud-editor'), safe: $('hud-safe-area'), stage: $('hud-editor-stage'),
+    size: $('hud-size'), opacity: $('hud-opacity'), onSaved: flash });
 
 try { paint = renderer(canvas); }
 catch (e) { text('entry-error', e.message || 'Seu navegador não conseguiu iniciar a cena 3D.'); }

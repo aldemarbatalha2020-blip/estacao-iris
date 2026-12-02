@@ -324,7 +324,7 @@ function action(room, p, cmd) {
 }
 
 const assets = new Map(Object.entries({ '/': ['index.html', 'text/html'], '/styles.css': ['styles.css', 'text/css'],
-    '/mobile.css': ['mobile.css', 'text/css'],
+    '/mobile.css': ['mobile.css', 'text/css'], '/hud-layout.mjs': ['hud-layout.mjs', 'text/javascript'],
     '/game.mjs': ['game.mjs', 'text/javascript'], '/station.mjs': ['station.mjs', 'text/javascript'],
     '/view.mjs': ['view.mjs', 'text/javascript'], '/touch.mjs': ['touch.mjs', 'text/javascript'], '/levels.mjs': ['levels.mjs', 'text/javascript'],
     '/wardrobe.mjs': ['wardrobe.mjs', 'text/javascript'], '/voice.mjs': ['voice.mjs', 'text/javascript'],

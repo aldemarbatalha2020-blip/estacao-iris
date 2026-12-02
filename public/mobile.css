@@ -350,3 +350,69 @@
         max-width: 25ch;
     }
 }
+
+.hud-editor-opener { display: none; }
+#hud-safe-area { position: absolute; inset: 8px; visibility: hidden; pointer-events: none; }
+@media (pointer: coarse) and (orientation: landscape) {
+    .hud-editor-opener { display: inline-block; min-height: 40px; margin-top: .5rem; }
+    #hud-safe-area { inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); }
+    #game .hud [data-hud-custom] {
+        position: fixed;
+        inset: auto;
+        left: var(--hud-x);
+        top: var(--hud-y);
+        width: var(--hud-w);
+        height: var(--hud-h);
+        min-width: 0;
+        max-width: none;
+        min-height: 0;
+        padding: 0 4px;
+        transform: translate(-50%, -50%);
+        opacity: var(--hud-alpha);
+        pointer-events: auto;
+        touch-action: none;
+    }
+    #game .hud #interact[data-hud-custom] { font-size: clamp(10px, 2vw, 13px); overflow-wrap: anywhere; }
+}
+
+#hud-editor {
+    width: min(96vw, 910px);
+    max-width: none;
+    max-height: 96dvh;
+    padding: 0;
+    overflow: auto;
+    background: #1d1119;
+    border-color: #a66c60;
+}
+#hud-editor::backdrop { background: #100914dd; }
+.hud-editor-inner { display: grid; grid-template-columns: clamp(145px,29vw,235px) 1fr; min-height: min(82dvh, 550px); }
+.hud-editor-settings { display: flex; flex-direction: column; gap: 5px; padding: clamp(9px, 2vw, 19px); }
+.hud-editor-settings h2 { font-size: clamp(1rem, 3.1vw, 1.5rem); letter-spacing: -.02em; }
+.hud-editor-settings label { display: flex; justify-content: space-between; font-size: .78rem; }
+.hud-editor-settings input[type=range] { min-height: 28px; height: 28px; padding: 0; accent-color: var(--amber); }
+.hud-editor-help { font-size: .74rem; color: var(--muted); }
+.hud-editor-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.hud-editor-buttons button { padding: 4px; font-size: clamp(11px,1.65vw,14px); min-height: 39px; }
+.hud-editor-stage {
+    position: relative;
+    overflow: hidden;
+    border-left: 1px solid var(--line);
+    background: repeating-linear-gradient(90deg,#ffe1c915 0 1px,transparent 1px 36px),
+        repeating-linear-gradient(0deg,#ffe1c910 0 1px,transparent 1px 36px),radial-gradient(ellipse at center,#483038,#1b111b);
+}
+#game .hud-editor-control {
+    position: absolute;
+    left: var(--hud-x);
+    top: var(--hud-y);
+    width: var(--hud-w);
+    height: var(--hud-h);
+    transform: translate(-50%, -50%);
+    min-height: 0;
+    padding: 0 3px;
+    font-size: clamp(8px, 1.65vw, 13px);
+    line-height: 1.1;
+    touch-action: none;
+    opacity: var(--hud-alpha);
+}
+.hud-editor-control[aria-pressed=true] { outline: 2px solid var(--amber); z-index: 1; color: #fff2e4; }
+.hud-editor-stick { border-radius: 50%; }

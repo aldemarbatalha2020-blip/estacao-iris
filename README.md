@@ -12,7 +12,7 @@ Jogo online de terror e dedução em primeira pessoa para 3 a 10 jogadores por s
 
 No teclado, use **WASD** ou as **setas** para andar, **Shift** para correr como tripulante, **Espaço** para pular, **C** ou **Ctrl** para agachar, **E** para interagir, **M** para o mapa e **Q** para o rádio. Clique no cenário para usar o mouse e pressione **Esc** para liberar o cursor.
 
-No celular, jogue na horizontal. Use o direcional virtual para andar e arraste o lado livre da cena para olhar. Segure **Correr** para avançar mais rápido ou toque para alternar a corrida. Toque em **Pular** para saltar e em **Agachar** para alternar a postura. No iPhone e no iPad, abra o endereço HTTPS no Safari. O Safari também oferece a opção de adicionar o jogo à Tela de Início.
+No celular, jogue na horizontal. Use o direcional virtual para andar e arraste o lado livre da cena para olhar. Segure **Correr** para avançar mais rápido ou toque para alternar a corrida. Toque em **Pular** para saltar e em **Agachar** para alternar a postura. Antes de entrar na partida, toque em **Editar HUD** na tela inicial ou na sala para mover o direcional e os botões de correr, agachar, pular e interagir. Ajuste o tamanho e a opacidade de cada controle, use o layout canhoto ou restaure o padrão. O layout é salvo no navegador ou app em que foi editado. No iPhone e no iPad, abra o endereço HTTPS no Safari. O Safari também oferece a opção de adicionar o jogo à Tela de Início.
 
 Durante a partida, toque em **Ligar mic.** e permita o acesso ao microfone para falar. Você pode ouvir jogadores vivos que estejam próximos e sem uma parede entre vocês, mesmo com seu microfone desligado. O servidor encaminha o áudio em tempo real e não grava as conversas. Use o rádio para enviar frases predefinidas.
 
