@@ -3,46 +3,82 @@ import { CELL, LOW_CLEARANCE, STEP_HEIGHT, STEP_HALF_DEPTH, featureAt } from './
 import { levels } from './levels.mjs';
 import { crewSkins, monsterSkins } from './wardrobe.mjs';
 
+export const VERTEX_STRIDE = 10;
+export const graphicsPresets = Object.freeze({
+    economy: Object.freeze({ scale: .77, dpr: 1, effects: .32, segments: 6 }),
+    balanced: Object.freeze({ scale: 1, dpr: 1.45, effects: .72, segments: 8 }),
+    high: Object.freeze({ scale: 1, dpr: 2, effects: 1, segments: 10 })
+});
 const vertex = `
 attribute vec3 aPoint;
 attribute vec3 aColor;
-uniform vec3 uEye;
-uniform vec3 uForward;
+attribute vec3 aNormal;
+attribute float aMaterial;
+uniform mediump vec3 uEye;
+uniform mediump vec3 uForward;
 uniform vec3 uRight;
 uniform vec3 uUp;
 uniform float uAspect;
-varying vec3 vPoint;
-varying vec3 vColor;
-varying float vDistance;
+varying mediump vec3 vPoint;
+varying mediump vec3 vColor;
+varying mediump vec3 vNormal;
+varying mediump float vMaterial;
 void main() {
   vec3 local = aPoint - uEye;
   float depth = dot(local,uForward);
   gl_Position = vec4(dot(local,uRight)/(0.64*uAspect),dot(local,uUp)/0.64,depth*1.0016-0.1401,depth);
   vPoint = aPoint;
   vColor = aColor;
-  vDistance = length(local);
+  vNormal = aNormal;
+  vMaterial = aMaterial;
 }`;
 const fragment = `
 precision mediump float;
-varying vec3 vPoint;
-varying vec3 vColor;
-varying float vDistance;
+varying mediump vec3 vPoint;
+varying mediump vec3 vColor;
+varying mediump vec3 vNormal;
+varying mediump float vMaterial;
+uniform mediump vec3 uEye;
+uniform mediump vec3 uForward;
 uniform float uTime;
 uniform float uHunt;
 uniform float uReduceMotion;
 uniform vec3 uFogColor;
 uniform float uFogRange;
+uniform float uEffects;
+uniform float uPreview;
+uniform float uBlackout;
 void main() {
-  vec2 lamp = mod(vPoint.xz, 3.0)-vec2(1.5);
-  float bloom = 1.0-clamp(length(lamp)*0.18,0.0,0.48);
-  vec2 grain = floor((vPoint.xz+vPoint.yy*0.77)*23.0);
-  float grit = fract(sin(dot(grain,vec2(47.43, 29.17)))*173.7);
-  float flicker = 1.0 - (1.0-uReduceMotion)*step(0.96,sin(uTime*1.63 + floor(vPoint.x/6.0)))*0.20;
-  float intensity = (bloom*0.74+0.26)*flicker;
-  float fog = clamp((vDistance-8.0)/mix(uFogRange,uFogRange*0.78,uHunt),0.0,0.91);
-  vec3 color = vColor*intensity*(0.93+grit*0.13);
-  color = mix(color,vec3(color.r*1.17,color.g*0.61,color.b*0.53),uHunt*0.41);
-  gl_FragColor = vec4(mix(color,mix(uFogColor,vec3(0.125,0.046,0.059),uHunt*0.68),fog),1.0);
+  if(vMaterial>4.5){gl_FragColor=vec4(.025,.018,.038,vColor.r);return;}
+  vec3 ray = vPoint-uEye;
+  float dist = length(ray);
+  vec3 sight = ray/max(.01,dist);
+  vec3 n = normalize(vNormal);
+  if (!gl_FrontFacing) n = -n;
+  vec3 key = normalize(vec3(-.37,.86,.29));
+  vec3 fill = normalize(vec3(.61,.32,-.72));
+  float up = .5+n.y*.5;
+  float primary = max(0.0,dot(n,key));
+  float edge = pow(1.0-max(0.0,dot(n,-sight)),2.5);
+  float cone = smoothstep(.78,.98,dot(sight,uForward)) / (1.0+dist*dist*.024);
+  vec3 tonal = mix(vec3(.74,.76,.94),vec3(1.,.94,.82),primary*.68+.32*up);
+  vec2 scales = vPoint.xz + vPoint.yy*vec2(.66,.87);
+  vec2 grain = mod(floor(scales*17.0),vec2(67.0));
+  float grit = fract(dot(grain,vec2(22.173,.618))+fract(grain.x*grain.y*.077));
+  float layer = .79+grit*.20+.08*sin(scales.x*5.4)*sin(scales.y*6.1);
+  float materials = mix(1.,layer,step(vMaterial,.7)*uEffects);
+  float flicker = 1.0-.10*(1.0-uReduceMotion)*smoothstep(.96,1.0,sin(uTime*1.4+floor(vPoint.x/5.)));
+  float lamp = .61+.34*primary+.19*cone+.09*max(dot(n,fill),0.0);
+  vec3 c=vColor*tonal*lamp*materials*flicker;
+  float spec=pow(max(dot(reflect(-key,n),-sight),0.0),17.)*uEffects;
+  if (vMaterial>1.5 && vMaterial<2.5) c+=vec3(.34,.47,.61)*(spec*.55+edge*.13);
+  if (vMaterial>2.5 && vMaterial<3.5) c=mix(c,vColor*1.14,.78);
+  if (vMaterial>3.5) c+=vColor*(edge*.29+spec*.10)*uEffects;
+  if (uPreview>.5) c+=vColor*.14+vec3(.06,.038,.057)*edge;
+  c*=1.0-uBlackout*(.63-cone*.35);
+  c=mix(c,vec3(c.r*1.18,c.g*.67,c.b*.69),uHunt*.38);
+  float fog=1.0-exp(-pow(max(dist-5.,0.)/mix(uFogRange,uFogRange*.78,uHunt),1.5));
+  gl_FragColor=vec4(mix(c,mix(uFogColor,vec3(.125,.046,.059),uHunt*.55),min(.94,fog)),1.);
 }`;
 
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -50,11 +86,24 @@ const color = hex => rgb(hex);
 const multiply = (c, s) => c.map(v => v * s);
 const dark = color('#293435');
 
-function face(out, a, b, c, d, tone) {
-    for (const p of [a, b, c, a, c, d]) out.push(...p, ...tone);
+const unit = (v) => {
+    const n = Math.hypot(...v) || 1;
+    return v.map(x=>x/n);
+};
+function normal(a,b,c) {
+    const x=b[0]-a[0], y=b[1]-a[1], z=b[2]-a[2];
+    const u=c[0]-a[0], v=c[1]-a[1], w=c[2]-a[2];
+    return unit([y*w-z*v,z*u-x*w,x*v-y*u]);
 }
-
-function box(out, x, y, z, width, height, depth, tone, angle = 0, pitch = 0) {
+function triangle(out,a,b,c,tone,material=0,normals=null) {
+    const ns=normals??Array(3).fill(normal(a,b,c));
+    for (const [i,p] of [a,b,c].entries()) out.push(...p,...tone,...ns[i],material);
+}
+function face(out,a,b,c,d,tone,material=0) {
+    triangle(out,a,b,c,tone,material);
+    triangle(out,a,c,d,tone,material);
+}
+function box(out, x, y, z, width, height, depth, tone, angle = 0, pitch = 0, material = 0) {
     const sin = Math.sin(angle), cos = Math.cos(angle);
     const hang = Math.sin(pitch), flat = Math.cos(pitch);
     const v = (a, b, c) => {
@@ -67,7 +116,7 @@ function box(out, x, y, z, width, height, depth, tone, angle = 0, pitch = 0) {
         v(-w, height, -d), v(w, height, -d), v(w, height, d), v(-w, height, d)];
     for (const [indices, shade] of [[[0, 1, 5, 4], 0.83], [[1, 2, 6, 5], 0.92], [[2, 3, 7, 6], 0.89],
         [[3, 0, 4, 7], 0.77], [[4, 5, 6, 7], 1.12], [[0, 1, 2, 3], 0.63]]) {
-        face(out, ...indices.map(i => vertices[i]), multiply(tone, shade));
+        face(out,...indices.map(i=>vertices[i]),multiply(tone,.29+.73*shade),material);
     }
 }
 
@@ -76,15 +125,30 @@ function spire(scene, x, y, z, width, height, tone, drift = 0) {
     const w = width * .5, a = [x-w,y,z-w], b = [x+w,y,z-w], c = [x+w,y,z+w], d = [x-w,y,z+w];
     const tip = [x+drift,y+height,z];
     for (const [i,j,k] of [[a,b,.79],[b,c,.94],[c,d,1.09],[d,a,.88]]) {
-        for (const v of [i,j,tip]) scene.push(...v,...multiply(tone,k));
+        triangle(scene,i,j,tip,multiply(tone,k));
     }
 }
 
 function tree(scene,x,z,seed,snow=false) {
-    const h = 3.5 + (seed % 5) * .51;
-    box(scene,x,0,z,.36,h,.43,color('#4c392f'),(seed%7)*.2);
-    for (let i=0;i<3;i++) spire(scene,x,h*.32+i*h*.21,z,h*.78-i*.45,h*.62,
-        color(snow ? (i%2 ? '#9eb2ba' : '#677d88') : (i%2 ? '#314638' : '#44604a')), ((seed%3)-1)*.23);
+    const height=3.65+(seed%5)*.53, twist=(seed%7)*.39;
+    const bark=color('#4c392f');
+    const crown=color(snow?'#748e9d':'#3a5145');
+    const tips=color(snow?'#b7c9cc':'#516751');
+    const trunk = (dx,dz,h,w,tilt=0)=>sculpt(scene,x+dx,0,z+dz,w,h,w,bark,twist,tilt,0,'horn',6);
+    trunk(0,0,height,.47);
+    for(let i=0;i<4;i++){
+        const y=height*(.37+i*.16), spread=height*(.45-i*.068), h=height*.45;
+        const points=Array.from({length:8},(_,k)=>{
+            const a=k*Math.PI/4+twist+i*.78;
+            const rad=spread*(k%2?1:.78);
+            return [x+Math.cos(a)*rad, y+Math.sin(k*3.93+seed)*.10, z+Math.sin(a)*rad];
+        });
+        for(let k=0;k<8;k++) {
+            const l=(k+1)%8, a=points[k],b=points[l], ap=[(a[0]+x)/2,y+h*.64,(a[2]+z)/2],bp=[(b[0]+x)/2,y+h*.64,(b[2]+z)/2];
+            face(scene,a,b,bp,ap,multiply(crown,.81+(k%3)*.10));
+            triangle(scene,ap,bp,[x+Math.cos(i+twist)*.22,y+h,z],multiply(tips,.77+(k%3)*.11));
+        }
+    }
 }
 
 function landmark(scene, x, z, type, accent, i) {
@@ -269,7 +333,7 @@ export function buildStation(level) {
         for (const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
             if (grid[z+dz]?.[x+dx]) continue;
             const wx=mx+dx*(CELL/2+.05), wz=mz+dz*(CELL/2+.05);
-            const strip=(y,h,t,depth=.10)=>box(scene,wx,y,wz,dx?depth:CELL,h,dx?CELL:depth,t);
+            const strip=(y,h,t,depth=.10,mat=0)=>box(scene,wx,y,wz,dx?depth:CELL,h,dx?CELL:depth,t,0,0,mat);
             if(open) {
                 if(biome.boundary==='trees') {
                     strip(0,.86,wall,.46);
@@ -297,16 +361,23 @@ export function buildStation(level) {
             } else if(biome.boundary==='crystal'){
                 spire(scene,wx-dx*.13,0,wz-dz*.13,.99,roof*.89,multiply(trim,.91),key%2?.32:-.34);
                 if(key%3===0) spire(scene,wx-dx*.28,0,wz-dz*.28,.62,1.53,light,.28);
-            } else if(biome.boundary==='steel') { strip(0,.44,trim,.13); strip(roof-.64,.25,light,.32); }
-            else { for(let h=.44;h<roof;h+=.61) strip(h,.035,multiply(trim,.74),.18); }
+            } else if(biome.boundary==='steel') { strip(0,.44,trim,.13,2); strip(roof-.64,.25,light,.32,3); }
+            else {
+                let row=0;
+                for(let h=.44;h<roof;h+=.61){
+                    strip(h,.026,multiply(trim,.68),.16);
+                    const off = [row%2?-.9:0,row%2?.9:1.36]; row++;
+                    for(const m of off) box(scene,wx+dz*m,h-.403,wz+dx*m,dx?.14:.034,.402,dx?.034:.14,multiply(trim,.72));
+                }
+            }
         }
         if(!feature && !open && ((x*7+z*3)%4===0||(room&&(x+z)%6===0))) {
             if(biome.boundary==='crystal') spire(scene,mx,roof-.83,mz,.74,.95,trim,.12);
-            else box(scene,mx,roof-.23,mz,biome.boundary==='tiles'?2.15:.86,.13,.36,light);
+            else box(scene,mx,roof-.23,mz,biome.boundary==='tiles'?2.15:.86,.13,.36,light,0,0,3);
         }
         if(open && key===3) {
             box(scene,mx+.95,0,mz+.95,.09,2.16,.09,trim);
-            box(scene,mx+.95,1.91,mz+.95,.26,.30,.26,light);
+            box(scene,mx+.95,1.91,mz+.95,.26,.30,.26,light,0,0,3);
         }
         tileDetail(scene,x,z,mx,mz,biome);
     }
@@ -314,95 +385,170 @@ export function buildStation(level) {
     for (const panel of panels) {
         box(scene,panel.x,0,panel.z,.87,.82,.55,multiply(trim,.56));
         box(scene,panel.x,.81,panel.z,1.06,.16,.72,multiply(trim,1.28));
-        box(scene,panel.x,.976,panel.z,.74,.017,.44,color('#69c1a6'));
+        box(scene,panel.x,.976,panel.z,.74,.017,.44,color('#69c1a6'),0,0,3);
     }
     controlStation(scene,control,level.biome,trim);
     box(scene,core.x,0,core.z,1.85,.045,1.85,color('#634652'));
     return new Float32Array(scene);
 }
 
-function figure(out, p) {
-    const skin = crewSkins[p.skin];
-    const tone = rgb(skin?.suit ?? p.color), sin = Math.sin(p.angle), cos = Math.cos(p.angle);
-    const scale = 1 - (p.stance ?? 0) * 0.37;
-    const moving = Math.min(1, (p.speed ?? 0) / 4.3);
-    const swing = Math.sin(p.stride ?? 0) * moving * (p.running ? 0.87 : 0.52);
-    const air = p.grounded ? 0 : 1;
-    const bob = p.grounded ? Math.abs(Math.sin(p.stride ?? 0)) * moving * (p.running ? 0.075 : 0.034) : 0;
-    const lean = p.running ? -0.16 : -0.045;
-    const part = (x, y, z, w, h, d, c, pitch = 0) => box(out, p.x + x * cos + z * sin,
-        (p.y ?? 0) + (y + bob) * scale, p.z - x * sin + z * cos, w, h * scale, d, c, p.angle, pitch);
-    function limb(x, jointY, jointZ, width, upper, lower, first, bend, upperColor, lowerColor) {
-        const kneeY = jointY - Math.cos(first) * upper, kneeZ = jointZ + Math.sin(first) * upper;
-        const second = first + bend;
-        const endY = kneeY - Math.cos(second) * lower, endZ = kneeZ + Math.sin(second) * lower;
-        part(x, (jointY + kneeY) / 2 - upper / 2, (jointZ + kneeZ) / 2, width, upper, width * 1.19, upperColor, -first);
-        part(x, (kneeY + endY) / 2 - lower / 2, (kneeZ + endZ) / 2, width * 0.92, lower, width * 1.12, lowerColor, -second);
-        return [endY, endZ];
+const profiles = Object.freeze({
+    rounded: [[0,.07],[.11,.63],[.32,.96],[.66,1],[.88,.76],[1,.07]],
+    armor: [[0,.58],[.12,.74],[.37,.85],[.77,1],[.93,.81],[1,.43]],
+    visor: [[0,.08],[.16,.64],[.42,.99],[.67,.92],[.87,.65],[1,.11]],
+    boot: [[0,.55],[.16,.91],[.52,1],[.81,.82],[1,.43]],
+    claw: [[0,.07],[.31,.36],[.79,1],[1,.61]],
+    horn: [[0,1],[.42,.68],[.72,.34],[1,.025]]
+});
+
+function sculpt(out,x,y,z,w,h,d,tone,yaw,pitch,material,mode,segments) {
+    const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+    const transform=(a,b,c)=>[a*cy+(c*cp+b*sp)*sy,b*cp-c*sp,-a*sy+(c*cp+b*sp)*cy];
+    const use=profiles[mode]??profiles.rounded;
+    const rings=use.map(([r,mag],j)=>{
+        const before=use[Math.max(j-1,0)],after=use[Math.min(j+1,use.length-1)];
+        const slope=(after[1]-before[1])/(after[0]-before[0]);
+        return Array.from({length:segments+1},(_,i)=>{
+            const angle=(i%segments)/segments*Math.PI*2,sa=Math.sin(angle),ca=Math.cos(angle);
+            const p=transform(sa*w*.5*mag,(r-.5)*h,ca*d*.5*mag);
+            const n=unit(transform(sa/w,-slope*.5/h,ca/d));
+            return {p:[x+p[0],y+h*.5+p[1],z+p[2]],n};
+        });
+    });
+    for(let j=0;j<rings.length-1;j++) for(let i=0;i<segments;i++){
+        const a=rings[j][i],b=rings[j][i+1],c=rings[j+1][i+1],d=rings[j+1][i];
+        triangle(out,a.p,b.p,c.p,tone,material,[a.n,b.n,c.n]);
+        triangle(out,a.p,c.p,d.p,tone,material,[a.n,c.n,d.n]);
     }
-    for (const side of [-1, 1]) {
-        const leg = swing * side + air * (side > 0 ? 0.66 : -0.34) + (p.stance ?? 0) * 0.26;
-        const [foot, footZ] = limb(0.18 * side, 0.67, -0.01, 0.20, 0.305, 0.27, leg, -0.11 - Math.max(0, -leg) * 0.55 - air * 0.18, tone, dark);
-        part(0.18 * side, Math.max(0, foot - 0.08), footZ + 0.05, 0.21, 0.105, 0.31, dark);
-        limb(0.39 * side, 1.2, 0.015, 0.155, 0.31, 0.23, -swing * side + air * 0.46,
-            (p.running ? 0.64 : 0.17) + air * 0.35, tone, multiply(tone, 0.83));
+    for(const j of [0,rings.length-1]){
+        const ring=rings[j];
+        const ctr=ring.slice(0,segments).reduce((a,q)=>a.map((v,i)=>v+q.p[i]/segments),[0,0,0]);
+        for(let i=0;i<segments;i++) {
+            const a=ring[i],b=ring[i+1];
+            if(j===0) triangle(out,ctr,b.p,a.p,tone,material);
+            else triangle(out,ctr,a.p,b.p,tone,material);
+        }
     }
-    part(0, 0.62, 0.025, 0.61, 0.65, 0.46, tone, lean);
-    part(0, 0.66, -0.26, 0.42, 0.54, 0.16, dark, lean);
-    part(0, 1.26, 0.035, 0.49, 0.44, 0.46, color(skin?.helmet ?? '#bfbca6'), lean * 0.34);
-    part(0, 1.38, 0.275, 0.38, 0.23, 0.042, color('#244e55'));
-    part(0, 1.47, 0.30, 0.31, 0.04, 0.014, color(skin?.visor ?? '#82c1b6'));
-    part(0.18, 1.05, 0.254, 0.12, 0.10, 0.029, color(p.color));
 }
 
-function creature(out, p, time, level) {
-    const profile = level.monster;
-    const skin = monsterSkins[p.skin];
-    const c = color(skin?.tone ?? profile.tone), bone = multiply(c, 1.35), ember = color(skin?.eyes ?? profile.eyes);
-    const sin = Math.sin(p.angle), cos = Math.cos(p.angle);
-    const crouched = featureAt(p, level)?.kind === 'low';
-    const scale = crouched ? 0.48 : 1;
-    const part = (x, y, z, w, h, d, tone, pitch = 0) => box(out, p.x + x * cos + z * sin, y * scale,
-        p.z - x * sin + z * cos, w, h * scale, d, tone, p.angle, pitch);
-    const bend = Math.sin(time * 9) * Math.min(0.27, (p.speed ?? 0) * 0.045);
-    if (profile.gait === 'crawl') {
-        part(0, 0.34, -0.08, 0.9, 0.52, 1.18, c);
-        part(0, 0.43, 0.57, 0.51, 0.38, 0.38, bone);
-        for (const side of [-1, 1]) for (const offset of [-0.47, 0.02, 0.43]) {
-            part(side * (0.53 + Math.abs(bend)), 0.05, offset + side * bend, 0.25, 0.48, 0.22, c, side * bend * 1.8);
-        }
-        for (const x of [-0.18, 0, 0.18]) part(x, 0.62, 0.77, 0.067, 0.058, 0.033, ember);
-        return;
+function figure(out,p,segments=8) {
+    const skin=crewSkins[p.skin], tone=rgb(skin?.suit??p.color??'#51696c');
+    const helm=color(skin?.helmet??'#b1bfc0'), glow=color(skin?.visor??'#9bbaf0');
+    const padding=color('#313746'), hardware=color('#646e78'), rubber=color('#272832'), insignia=color(p.color??'#dfb47b');
+    const yaw=p.angle??0,sin=Math.sin(yaw),cos=Math.cos(yaw);
+    const stance=p.stance??0,scale=1-stance*.35, moving=Math.min(1,(p.speed??0)/4.6);
+    const cycle=p.stride??0;
+    const swing=Math.sin(cycle)*moving*(p.running?.84:.53), air=p.grounded?0:1;
+    const bob=p.grounded?Math.abs(Math.sin(cycle))*moving*(p.running?.053:.028):0;
+    const lean=p.running?-.23:-.07;
+    const part=(x,y,z,w,h,d,c,pitch=0,mat=1,mode='rounded')=>sculpt(out,p.x+x*cos+z*sin,
+        (p.y??0)+(y+bob)*scale,p.z-x*sin+z*cos,w,h*scale,d,c,yaw,pitch,mat,mode,segments);
+    function limb(x,y,z,width,upper,lower,angle,bend,uc,lc,arm=false) {
+        const a=angle,b=angle+bend;
+        const my=y-Math.cos(a)*upper,mz=z+Math.sin(a)*upper;
+        const ey=my-Math.cos(b)*lower,ez=mz+Math.sin(b)*lower;
+        part(x,(y+my)/2-upper*.60,(z+mz)/2,width,upper*1.19,width*1.14,uc,-a);
+        part(x,(my+ey)/2-lower*.61,(mz+ez)/2,width*.89,lower*1.21,width*1.10,lc,-b,arm?1:2,'armor');
+        part(x,my-width*.46,mz+.044,width*1.03,width*.94,width*.73,arm?hardware:padding,-b*.3,2);
+        return [ey,ez];
     }
-    if (profile.gait === 'float') {
-        const base = 0.36 + Math.sin(time * 4) * 0.12;
-        part(0, base + 0.45, 0, 0.74, 0.92, 0.67, c);
-        part(0, base + 1.24, 0.2, 0.49, 0.42, 0.45, bone);
-        for (const x of [-0.31, -0.1, 0.1, 0.31]) part(x, base, -0.05 + x * bend, 0.13, 0.59, 0.19, c, x + bend);
-        for (const x of [-0.15, 0.15]) part(x, base + 1.45, 0.43, 0.091, 0.076, 0.035, ember);
-        return;
+    for(const side of [-1,1]){
+        const leg=swing*side+air*(side>0?.60:-.25)+stance*.32;
+        const [fy,fz]=limb(.157*side,.69,-.02,.208,.31,.268,leg,-.14-Math.max(0,-leg)*.59-air*.14,tone,padding);
+        part(.157*side,Math.max(.02,fy-.076),fz+.057,.215,.123,.32,rubber,0,2,'boot');
+        part(.157*side,Math.max(.008,fy-.095),fz+.059,.222,.035,.33,hardware,0,2,'boot');
+        const ax=.303*side, armSwing=-swing*side+air*.38+lean*.27;
+        part(ax,1.113,.014,.224,.244,.254,multiply(tone,1.33),lean,2,'armor');
+        const [ay,az]=limb(.338*side,1.212,.004,.167,.269,.219,armSwing, (p.running?.61:.26)+air*.23,tone,padding,true);
+        part(.338*side,ay-.062,az,.14,.14,.135,rubber,armSwing,1);
     }
-    if (profile.gait === 'stalker') {
-        part(0, 0.95, -0.14, 0.7, 0.83, 0.57, c, 0.29);
-        part(0, 1.63, 0.29, 0.39, 0.54, 0.48, bone, -0.27);
-        for (const side of [-1, 1]) {
-            part(side * 0.19, 0.025, -0.16 + bend * side, 0.17, 1.05, 0.25, c, bend * side);
-            part(side * 0.47, 0.47, 0.20 - bend * side, 0.14, 1.12, 0.24, c, -0.21 + bend * side);
-            part(side * 0.10, 1.93, 0.55, 0.052, 0.09, 0.022, ember);
-        }
-        return;
+    part(0,.59,-.018,.416,.26,.322,padding,lean,1);
+    part(0,.73,.014,.531,.598,.393,tone,lean,1,'armor');
+    part(0,.96,.148,.440,.269,.122,multiply(tone,1.36),lean,2,'armor');
+    part(0,.783,.169,.487,.078,.14,rubber,lean,2,'armor');
+    for(const x of [-.177,.177]){
+        part(x,.994,.119,.066,.333,.252,padding,lean,1);
+        part(x,1.094,.228,.065,.076,.038,hardware,lean,2);
     }
-    part(-0.23, 0, bend, 0.19, 1.18, 0.26, c);
-    part(0.23, 0, -bend, 0.19, 1.18, 0.26, c);
-    part(0, 1.06, 0, 0.84, 0.91, 0.43, c);
-    part(0, 1.89, 0.13, 0.49, 0.48, 0.52, bone);
-    part(-0.56, 0.64, 0.08 + bend, 0.19, 1.22, 0.24, c);
-    part(0.56, 0.64, 0.08 - bend, 0.19, 1.22, 0.24, c);
-    part(-0.13, 2.14, 0.405, 0.075, 0.062, 0.02, ember);
-    part(0.13, 2.14, 0.405, 0.075, 0.062, 0.02, ember);
+    part(.105,1.079,.253,.11,.058,.027,insignia,lean,3);
+    part(0,.847,-.221,.356,.452,.205,padding,lean,2,'armor');
+    for(const side of [-1,1]) part(.128*side,.906,-.298,.105,.222,.115,hardware,lean,2,'armor');
+    part(0,1.238,.019,.238,.119,.254,rubber,lean,1,'armor');
+    part(0,1.281,.029,.375,.417,.356,helm,lean*.34,2);
+    part(0,1.38,.172,.337,.216,.142,padding,lean*.34,2,'visor');
+    part(0,1.421,.222,.262,.106,.070,color('#526d79'),lean*.35,2,'visor');
+    part(0,1.485,.237,.230,.024,.047,glow,lean*.35,3,'visor');
+    for(const side of [-1,1]) {
+        part(.170*side,1.393,.024,.075,.157,.163,hardware,lean,2);
+        part(.116*side,1.348,.188,.085,.10,.075,rubber,lean,1);
+    }
 }
 
-export function renderer(canvas, { preview = false } = {}) {
+function creature(out,p,time,level,segments=8) {
+    const anatomy=level.monster, skin=monsterSkins[p.skin];
+    const meat=color(skin?.tone??anatomy.tone), bone=multiply(meat,1.48), socket=multiply(meat,.43), ember=color(skin?.eyes??anatomy.eyes);
+    const yaw=p.angle??0,si=Math.sin(yaw),co=Math.cos(yaw);
+    const scale=featureAt(p,level)?.kind==='low'?.48:1, speed=p.speed??0;
+    const sway=Math.sin(time*(5+speed*.67))*Math.min(.32,speed*.063);
+    const part=(x,y,z,w,h,d,c,pitch=0,mat=4,mode='rounded')=>sculpt(out,p.x+x*co+z*si,y*scale,p.z-x*si+z*co,w,h*scale,d,c,yaw,pitch,mat,mode,segments);
+    function skull(y,z,size,three=false) {
+        part(0,y,z,size*.87,size,size*.85,bone,-.11);
+        part(0,y-.043,z+size*.27,size*.64,size*.42,size*.52,meat,-.11,4,'armor');
+        const eyes=three?[-.26,0,.26]:[-.20,.20];
+        for(const xx of eyes){
+            part(xx*size,y+size*.53,z+size*.406,size*.26,size*.21,size*.16,socket,-.10);
+            part(xx*size,y+size*.58,z+size*.483,size*.14,size*.11,size*.09,ember,-.10,3);
+        }
+        for(const xx of [-.25,-.12,0,.12,.25]) part(xx*size,y+size*.075,z+size*.525,size*.075,size*.19,size*.12,bone,0,4,'horn');
+        if(!three) for(const xx of [-.32,.32]) part(xx*size,y+size*.72,z-.04,size*.28,size*.77,size*.33,bone,-.81,4,'horn');
+    }
+    if(anatomy.gait==='crawl'){
+        part(0,.34,-.18,.85,.49,1.23,meat);
+        for(const side of [-1,1]) for(const offset of [-.56,-.02,.46]){
+            part(side*.63,.115,offset+side*sway,.25,.53,.48,bone,.54+side*sway);
+            part(side*.68,-.014,offset+.29,.17,.36,.21,meat,-.48+side*sway,4,'claw');
+        }
+        skull(.452,.60,.47,true);
+        return;
+    }
+    if(anatomy.gait==='float'){
+        const lift=.42+Math.sin(time*3.3)*.115;
+        part(0,lift+.26,0,.71,1.03,.62,meat,-.16);
+        for(const xx of [-.29,-.12,.12,.29]) part(xx,lift-.19,xx*.9,.17,.93,.21,meat,xx+sway,4,'claw');
+        skull(lift+1.20,.226,.49);
+        return;
+    }
+    const stalk=anatomy.gait==='stalker', bodyY=stalk?.89:.98, skullY=stalk?1.59:1.80, tilt=stalk?-.34:-.12;
+    part(0,.81,-.053,stalk?.51:.65,.46,.45,meat,tilt,4,'armor');
+    part(0,bodyY,.015,stalk?.64:.80,.84,.49,meat,tilt,4,'armor');
+    for(let k=0;k<4;k++) for(const d of [-1,1]){
+        part(d*(.122+k*.03),bodyY+.25+k*.102,.262-k*.01,.14,.084,.091,bone,.11);
+    }
+    for(const side of [-1,1]) {
+        const swing=sway*side, shoulder=stalk?.40:.49;
+        part(side*.182,.40,-.01+swing*.53,.186,.65,.23,meat,-swing*.9);
+        part(side*.182,-.005,.05+swing*.88,.144,.54,.177,bone,swing*.5);
+        part(side*shoulder,.93,.05-swing*.56,.182,.77,.227,meat,swing*.93);
+        part(side*(shoulder+.064),.53,.187-swing*.73,.151,.66,.162,bone,-.23+swing*.65);
+        for(const i of [-1,0,1]) part(side*(shoulder+.064)+i*.032,.376,.244-swing*.74,.038,.19,.051,bone,-.3,4,'claw');
+    }
+    skull(skullY,stalk?.25:.12,stalk?.45:.53);
+}
+
+function contactShadow(out,p,width=.52,depth=.34,opacity=.50){
+    const segments=12, y=.024, lift=Math.max(0,p.y??0);
+    const ring=(i,r)=>[p.x+Math.cos((i%segments)*Math.PI*2/segments)*width*r,y,p.z+Math.sin((i%segments)*Math.PI*2/segments)*depth*r];
+    const center=[p.x,y,p.z], strength=opacity/(1+lift*1.8);
+    const put=(a,alpha)=>out.push(...a,alpha,0,0,0,1,0,5);
+    for(let i=0;i<segments;i++){
+        const a=ring(i,.58),b=ring(i+1,.58),c=ring(i+1,1),d=ring(i,1);
+        put(center,strength);put(a,strength*.56);put(b,strength*.56);
+        put(a,strength*.56);put(c,0);put(b,strength*.56);
+        put(a,strength*.56);put(d,0);put(c,0);
+    }
+}
+
+export function renderer(canvas, { preview = false, getGraphics = () => 'balanced' } = {}) {
     const gl = canvas.getContext('webgl', { alpha: false, antialias: true });
     if (!gl) throw new Error('WebGL indisponível. Abra o jogo em um navegador com aceleração gráfica.');
     const load = (kind, source) => {
@@ -421,17 +567,17 @@ export function renderer(canvas, { preview = false } = {}) {
     gl.enable(gl.DEPTH_TEST);
     gl.clearColor(0.071, 0.050, 0.070, 1);
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const attrs = ['aPoint', 'aColor'].map(n => gl.getAttribLocation(program, n));
-    const uniforms = Object.fromEntries(['uEye', 'uForward', 'uRight', 'uUp', 'uAspect', 'uTime', 'uHunt', 'uReduceMotion', 'uFogColor', 'uFogRange'].map(n => [n, gl.getUniformLocation(program, n)]));
-    const staticBuffer = gl.createBuffer(), dynamicBuffer = gl.createBuffer();
-    let activeLevel = '', stationCount = 0;
+    const attrs = ['aPoint', 'aColor','aNormal','aMaterial'].map(n => gl.getAttribLocation(program, n));
+    const uniforms = Object.fromEntries(['uEye', 'uForward', 'uRight', 'uUp', 'uAspect', 'uTime', 'uHunt', 'uReduceMotion', 'uFogColor', 'uFogRange', 'uEffects','uPreview','uBlackout'].map(n => [n, gl.getUniformLocation(program, n)]));
+    const staticBuffer = gl.createBuffer(), dynamicBuffer = gl.createBuffer(), shadowBuffer=gl.createBuffer();
+    let activeLevel = '', stationCount = 0, actorCount = 0, shadowCount=0, actorFrame = -1, lastScene = '';
     const draw = (buffer, count) => {
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
         attrs.forEach((location, i) => {
             gl.enableVertexAttribArray(location);
-            gl.vertexAttribPointer(location, 3, gl.FLOAT, false, 24, i * 12);
+            gl.vertexAttribPointer(location, i===3?1:3, gl.FLOAT, false, VERTEX_STRIDE*4, i * 12);
         });
-        gl.drawArrays(gl.TRIANGLES, 0, count / 6);
+        gl.drawArrays(gl.TRIANGLES, 0, count / VERTEX_STRIDE);
     };
     return (camera, state, time, level = levels[0]) => {
         if (!preview && activeLevel !== level.id) {
@@ -441,7 +587,9 @@ export function renderer(canvas, { preview = false } = {}) {
             stationCount = station.length;
             activeLevel = level.id;
         }
-        const dpr = Math.min(1.65, window.devicePixelRatio || 1);
+        const mode=getGraphics();
+        const gfx=preview?graphicsPresets.high:graphicsPresets[mode]??graphicsPresets.balanced;
+        const dpr=Math.min(gfx.dpr,window.devicePixelRatio||1)*gfx.scale;
         const width = Math.round(canvas.clientWidth * dpr), height = Math.round(canvas.clientHeight * dpr);
         if (!width || !height) return;
         if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; gl.viewport(0, 0, width, height); }
@@ -460,27 +608,58 @@ export function renderer(canvas, { preview = false } = {}) {
         gl.uniform1f(uniforms.uTime, time);
         gl.uniform1f(uniforms.uReduceMotion, reduceMotion.matches ? 1 : 0);
         gl.uniform1f(uniforms.uHunt, state?.hunt ? 1 : 0);
+        gl.uniform1f(uniforms.uEffects,gfx.effects);
+        gl.uniform1f(uniforms.uPreview,preview?1:0);
+        gl.uniform1f(uniforms.uBlackout,state?.blackout&&state?.you?.role==='crew'?1:0);
         if (!preview) draw(staticBuffer, stationCount);
-        const objects = [];
-        for (const p of state?.world ?? []) figure(objects, p);
-        for (const q of state?.bodies ?? []) {
-            box(objects, q.x, 0.03, q.z, 0.48, 0.19, 0.91, rgb(q.color), 0.57);
-            box(objects, q.x - 0.31, 0.04, q.z - 0.39, 0.33, 0.16, 0.34, color('#bfbba3'), 0.57);
-        }
-        if (state?.monster) creature(objects, state.monster, time, level);
-        if (preview) {
-            box(objects, 0, -0.14, 0, 2.5, 0.12, 2.5, color('#4c3445'));
-            if (state?.display?.field === 'crew') {
-                figure(objects, { x: 0, y: 0, z: 0, angle: state.display.angle, skin: state.display.skin,
-                    color: '#ddab82', running: false, grounded: true, speed: 0, stance: 0, stride: 0 });
-            } else if (state?.display?.field === 'monster') {
-                creature(objects, { x: 0, z: 0, angle: state.display.angle, skin: state.display.skin, speed: 0 }, time, level);
+        const sceneId=`${level.id}:${state?.phase??''}:${state?.world?.length??0}:${state?.bodies?.length??0}:${state?.monster?.skin??''}:${state?.display?.skin??''}:${mode}`;
+        const actorRate=preview?36:mode==='economy'?18:27;
+        const sample=Math.floor(time*actorRate);
+        if(sample!==actorFrame||lastScene!==sceneId){
+            lastScene=sceneId;
+            actorFrame=sample;
+            const objects=[], shadows=[];
+            const near=(p)=>Math.hypot(p.x-camera.x,p.z-camera.z) < 9;
+            for(const p of state?.world??[]){
+                figure(objects,p,near(p)?gfx.segments:5);
+                if(mode!=='economy'&&near(p)) contactShadow(shadows,p);
+            }
+            for(const q of state?.bodies??[]) {
+                sculpt(objects,q.x,.02,q.z,.46,.19,.92,rgb(q.color),.57,0,1,'armor',6);
+                sculpt(objects,q.x-.31,.02,q.z-.39,.32,.21,.36,color('#bfbba3'),.57,0,2,'rounded',6);
+            }
+            if(state?.monster){
+                creature(objects,state.monster,time,level,near(state.monster)?gfx.segments:5);
+                if(mode!=='economy'&&near(state.monster)) contactShadow(shadows,state.monster,.76,.65,.58);
+            }
+            if(preview){
+                box(objects,0,-.14,0,2.5,.12,2.5,color('#4c3445'));
+                if(state?.display?.field==='crew') {
+                    figure(objects,{x:0,y:0,z:0,angle:state.display.angle,skin:state.display.skin,
+                        color:'#ddab82',running:false,grounded:true,speed:0,stance:0,stride:0},gfx.segments);
+                } else if(state?.display?.field==='monster') {
+                    creature(objects,{x:0,z:0,angle:state.display.angle,skin:state.display.skin,speed:0},time,level,gfx.segments);
+                }
+            }
+            shadowCount=shadows.length;
+            if(shadowCount){
+                gl.bindBuffer(gl.ARRAY_BUFFER,shadowBuffer);
+                gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(shadows),gl.DYNAMIC_DRAW);
+            }
+            actorCount=objects.length;
+            if(actorCount){
+                gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);
+                gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(objects),gl.DYNAMIC_DRAW);
             }
         }
-        if (objects.length) {
-            gl.bindBuffer(gl.ARRAY_BUFFER, dynamicBuffer);
-            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(objects), gl.DYNAMIC_DRAW);
-            draw(dynamicBuffer, objects.length);
+        if(shadowCount){
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+            gl.depthMask(false);
+            draw(shadowBuffer,shadowCount);
+            gl.depthMask(true);
+            gl.disable(gl.BLEND);
         }
+        if(actorCount) draw(dynamicBuffer,actorCount);
     };
 }

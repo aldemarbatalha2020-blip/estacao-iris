@@ -16,6 +16,10 @@ No celular, jogue na horizontal. Use o direcional virtual para andar e arraste o
 
 Durante a partida, toque em **Ligar mic.** e permita o acesso ao microfone para falar. Você pode ouvir jogadores vivos que estejam próximos e sem uma parede entre vocês, mesmo com seu microfone desligado. O servidor encaminha o áudio em tempo real e não grava as conversas. Use o rádio para enviar frases predefinidas.
 
+## Qualidade gráfica
+
+Em **Gráficos**, na tela inicial ou na sala, escolha **Econômico**, **Equilibrado** ou **Alto**. A opção fica salva no navegador ou app em que foi escolhida. O perfil econômico reduz a resolução de renderização e a complexidade dos personagens. As regras e os mapas são iguais em todos os perfis.
+
 ## Onze mapas
 
 1. Sepulcro Zero: cripta e laboratório.

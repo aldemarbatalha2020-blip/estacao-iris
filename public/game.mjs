@@ -1,6 +1,6 @@
 import { CELL, phrases, move, stepMotion } from './station.mjs';
 import { levels, findLevel, nextLevel } from './levels.mjs';
-import { renderer } from './view.mjs';
+import { renderer, graphicsPresets } from './view.mjs';
 import { createTouchControls } from './touch.mjs';
 import { crewSkins, monsterSkins } from './wardrobe.mjs';
 import { createVoice } from './voice.mjs';
@@ -709,7 +709,32 @@ function frame(at) {
 createHudLayout({ game: $('game'), dialog: $('hud-editor'), safe: $('hud-safe-area'), stage: $('hud-editor-stage'),
     size: $('hud-size'), opacity: $('hud-opacity'), onSaved: flash });
 
-try { paint = renderer(canvas); }
+const graphicsKey='iris.graphics.v1';
+const graphicsInfo={
+    economy:'Menos resolução e detalhe. Experimente este perfil se o celular estiver esquentando ou travando.',
+    balanced:'Equilíbrio entre nitidez, iluminação e desempenho.',
+    high:'Mais nitidez, materiais e detalhes. Indicado para aparelhos mais potentes.'
+};
+let graphics='balanced';
+try {
+    const stored=localStorage.getItem(graphicsKey);
+    if(Object.hasOwn(graphicsPresets,stored)) graphics=stored;
+} catch { /* mantém o perfil padrão */ }
+for(const button of document.querySelectorAll('[data-open-graphics]')){
+    button.addEventListener('click',()=>{
+        $('graphics-select').value=graphics;
+        text('graphics-description',graphicsInfo[graphics]);
+        $('graphics-dialog').showModal();
+    });
+}
+$('graphics-close').addEventListener('click',()=>$('graphics-dialog').close());
+$('graphics-select').addEventListener('change',e=>{
+    if(!Object.hasOwn(graphicsPresets,e.target.value)) return;
+    graphics=e.target.value;
+    try {localStorage.setItem(graphicsKey,graphics);} catch { /* mantém a opção nesta sessão */ }
+    text('graphics-description',graphicsInfo[graphics]);
+});
+try { paint = renderer(canvas,{getGraphics:()=>graphics}); }
 catch (e) { text('entry-error', e.message || 'Seu navegador não conseguiu iniciar a cena 3D.'); }
 requestAnimationFrame(frame);
 request('/api/profile', undefined, '').then(showProfile).catch(error => text('account-error', error.message));

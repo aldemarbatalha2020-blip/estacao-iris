@@ -23,7 +23,10 @@
           <h1><span class="title-prefix">O Sepulcro de</span><em>Vharûn</em></h1>
           <p>A estação foi erguida sobre um túmulo. Restaure os sistemas e descubra quem quer romper o selo de Vharûn.</p>
           <div class="facts"><span>3–10 jogadores</span><span>Primeira pessoa</span><span>Online</span></div>
-          <button type="button" class="hud-editor-opener subtle" data-open-hud-editor>Editar HUD</button>
+          <div class="visual-actions">
+            <button type="button" class="hud-editor-opener subtle" data-open-hud-editor>Editar HUD</button>
+            <button type="button" class="subtle" data-open-graphics>Gráficos</button>
+          </div>
         </div>
         <div class="access">
         <form id="account" class="entry">
@@ -61,7 +64,10 @@
           <p id="level-detail"></p>
         </div>
         <p id="waiting"></p>
-        <button type="button" class="hud-editor-opener subtle" data-open-hud-editor>Editar HUD</button>
+        <div class="visual-actions">
+            <button type="button" class="hud-editor-opener subtle" data-open-hud-editor>Editar HUD</button>
+            <button type="button" class="subtle" data-open-graphics>Gráficos</button>
+          </div>
         <button id="start" type="button" class="primary">Iniciar partida</button>
       </div>
     </section>
@@ -147,6 +153,16 @@
         <p id="wardrobe-error" class="error" role="alert"></p>
         <button class="primary" type="submit">Salvar visual</button>
       </form>
+    </dialog>
+    <dialog id="graphics-dialog" aria-labelledby="graphics-title">
+      <div class="modal-head"><h2 id="graphics-title">Qualidade gráfica</h2><button id="graphics-close" type="button" class="subtle">Fechar</button></div>
+      <label for="graphics-select">Perfil</label>
+      <select id="graphics-select">
+        <option value="economy">Econômico</option>
+        <option value="balanced">Equilibrado</option>
+        <option value="high">Alto</option>
+      </select>
+      <p id="graphics-description" role="status"></p>
     </dialog>
     <dialog id="hud-editor" aria-labelledby="hud-editor-title">
       <div class="hud-editor-inner">

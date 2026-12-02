@@ -370,7 +370,7 @@ export function createGameServer({ accountPath = ':memory:', databaseUrl } = {})
             if (method === 'GET' && path === '/health') {
                 try { await accounts.check(); }
                 catch { return respond(res, 503, { ok: false }); }
-                return respond(res, 200, { ok: true, version: '2.2.0' });
+                return respond(res, 200, { ok: true, version: '2.3.0' });
             }
             if (method === 'GET' && assets.has(path)) {
                 const [name, type] = assets.get(path);
