@@ -1,6 +1,6 @@
 # O Sepulcro de Vharûn
 
-Jogo online de terror e dedução em primeira pessoa para 3 a 10 jogadores por sala. A estação foi construída sobre o túmulo de Vharûn. Um impostor tenta romper o selo enquanto a tripulação restaura os sistemas e descobre quem está por trás da sabotagem. A estação, os personagens e a criatura são renderizados em 3D com WebGL.
+Jogo online de terror e dedução em primeira pessoa para 3 a 10 jogadores por sala. A estação foi construída sobre o túmulo de Vharûn. Um impostor tenta romper o selo enquanto a tripulação restaura os sistemas e descobre quem está por trás da sabotagem. Os onze cenários, os personagens e a criatura são renderizados em 3D com WebGL.
 
 ## Como jogar
 
@@ -15,6 +15,20 @@ No teclado, use **WASD** ou as **setas** para andar, **Shift** para correr como 
 No celular, jogue na horizontal. Use o direcional virtual para andar e arraste o lado livre da cena para olhar. Segure **Correr** para avançar mais rápido ou toque para alternar a corrida. Toque em **Pular** para saltar e em **Agachar** para alternar a postura. Antes de entrar na partida, toque em **Editar HUD** na tela inicial ou na sala para mover o direcional e os botões de correr, agachar, pular e interagir. Ajuste o tamanho e a opacidade de cada controle, use o layout canhoto ou restaure o padrão. O layout é salvo no navegador ou app em que foi editado. No iPhone e no iPad, abra o endereço HTTPS no Safari. O Safari também oferece a opção de adicionar o jogo à Tela de Início.
 
 Durante a partida, toque em **Ligar mic.** e permita o acesso ao microfone para falar. Você pode ouvir jogadores vivos que estejam próximos e sem uma parede entre vocês, mesmo com seu microfone desligado. O servidor encaminha o áudio em tempo real e não grava as conversas. Use o rádio para enviar frases predefinidas.
+
+## Onze mapas
+
+1. Sepulcro Zero: cripta e laboratório.
+2. Hospital Santa Bruma: macas, enfermarias e necrotério.
+3. Fundição das Brasas: galpão de teto alto, fornalhas e trilhos.
+4. Esgoto das Marés Mortas: tubulações baixas e comportas.
+5. Hotel do Último Hóspede: quartos em alas espelhadas.
+6. Mosteiro do Gelo Eterno: claustros e pátios nevados abertos.
+7. Floresta dos Sussurros: mata fechada, trilhas e clareiras.
+8. Aeródromo do Voo Perdido: avião, hangares e pista aberta.
+9. Vila do Farol Afogado: cais, trapiches e farol.
+10. Caverna do Osso Negro: bifurcações e galerias de cristais.
+11. Catedral das Cinzas: nave alta, vitrais e altar.
 
 ## APK Android de teste
 

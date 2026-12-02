@@ -40,7 +40,7 @@ export const panels = [
 export const phrases = [
     'Encontraram algum rastro?', 'Vi a criatura!', 'Vi uma invocação.', 'Onde foi?',
     'Estava fazendo uma tarefa.', 'Vamos juntos.', 'Suspeito de alguém.', 'Entendi.',
-    'Fiquem no Controle.', 'Vou para o Reator.', 'Vou para a Oficina.', 'Vou pular o voto.'
+    'Fiquem no ponto de partida.', 'Vou para a próxima tarefa.', 'Vamos pelo caminho alternativo.', 'Vou pular o voto.'
 ];
 export const colors = ['#ecb960', '#75c9bd', '#db8d75', '#9aa4e6', '#cb88b0', '#a1c775', '#d7c3a1', '#6aaacb', '#bd9958', '#e4e4d0'];
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);

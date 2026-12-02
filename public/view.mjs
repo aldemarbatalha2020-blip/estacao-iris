@@ -1,3 +1,4 @@
+import { biomes, openToSky } from './biomes.mjs';
 import { CELL, LOW_CLEARANCE, STEP_HEIGHT, STEP_HALF_DEPTH, featureAt } from './station.mjs';
 import { levels } from './levels.mjs';
 import { crewSkins, monsterSkins } from './wardrobe.mjs';
@@ -29,6 +30,8 @@ varying float vDistance;
 uniform float uTime;
 uniform float uHunt;
 uniform float uReduceMotion;
+uniform vec3 uFogColor;
+uniform float uFogRange;
 void main() {
   vec2 lamp = mod(vPoint.xz, 3.0)-vec2(1.5);
   float bloom = 1.0-clamp(length(lamp)*0.18,0.0,0.48);
@@ -36,10 +39,10 @@ void main() {
   float grit = fract(sin(dot(grain,vec2(47.43, 29.17)))*173.7);
   float flicker = 1.0 - (1.0-uReduceMotion)*step(0.96,sin(uTime*1.63 + floor(vPoint.x/6.0)))*0.20;
   float intensity = (bloom*0.74+0.26)*flicker;
-  float fog = clamp((vDistance-8.0)/mix(30.0,24.0,uHunt),0.0,0.91);
+  float fog = clamp((vDistance-8.0)/mix(uFogRange,uFogRange*0.78,uHunt),0.0,0.91);
   vec3 color = vColor*intensity*(0.93+grit*0.13);
   color = mix(color,vec3(color.r*1.17,color.g*0.61,color.b*0.53),uHunt*0.41);
-  gl_FragColor = vec4(mix(color,mix(vec3(0.071,0.050,0.070),vec3(0.125,0.046,0.059),uHunt),fog),1.0);
+  gl_FragColor = vec4(mix(color,mix(uFogColor,vec3(0.125,0.046,0.059),uHunt*0.68),fog),1.0);
 }`;
 
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -68,101 +71,196 @@ function box(out, x, y, z, width, height, depth, tone, angle = 0, pitch = 0) {
     }
 }
 
-function landmark(scene, x, z, motif, accent) {
-    switch (motif) {
-        case 'shelves':
-            for (const y of [0.2, 0.94, 1.65]) box(scene, x, y, z, 1.84, 0.17, 0.62, accent);
-            for (const dx of [-0.84, 0.84]) box(scene, x + dx, 0, z, 0.13, 2, 0.51, dark);
+// A pyramid with a narrow summit makes foliage, crystal and carved ornaments visibly distinct.
+function spire(scene, x, y, z, width, height, tone, drift = 0) {
+    const w = width * .5, a = [x-w,y,z-w], b = [x+w,y,z-w], c = [x+w,y,z+w], d = [x-w,y,z+w];
+    const tip = [x+drift,y+height,z];
+    for (const [i,j,k] of [[a,b,.79],[b,c,.94],[c,d,1.09],[d,a,.88]]) {
+        for (const v of [i,j,tip]) scene.push(...v,...multiply(tone,k));
+    }
+}
+
+function tree(scene,x,z,seed,snow=false) {
+    const h = 3.5 + (seed % 5) * .51;
+    box(scene,x,0,z,.36,h,.43,color('#4c392f'),(seed%7)*.2);
+    for (let i=0;i<3;i++) spire(scene,x,h*.32+i*h*.21,z,h*.78-i*.45,h*.62,
+        color(snow ? (i%2 ? '#9eb2ba' : '#677d88') : (i%2 ? '#314638' : '#44604a')), ((seed%3)-1)*.23);
+}
+
+function landmark(scene, x, z, type, accent, i) {
+    const b=(dx,y,dz,w,h,d,t=accent,a=0,p=0)=>box(scene,x+dx,y,z+dz,w,h,d,typeof t==='string'?color(t):t,a,p);
+    const s=(dx,y,dz,w,h,t,drift=0)=>spire(scene,x+dx,y,z+dz,w,h,color(t),drift);
+    switch (type) {
+        case 'tomb': // stone sarcophagi and a cracked capstone
+            b(0,0,0,1.17,.16,2.18,'#4d4145'); b(0,.16,0,.92,.63,1.81,'#777075');
+            b(0,.79,0,1.08,.12,1.94,'#9a8883'); b(0,.91,0,.13,.025,1.29,'#62515a',.17);
+            if (i===0) { b(-.7,0,0,.14,1,.14,'#795d45'); b(-.7,1,0,.12,.17,.12,'#ffc084'); }
             break;
-        case 'ducts':
-        case 'pipes':
-            for (const dx of [-0.47, 0.38]) {
-                box(scene, x + dx, 0, z, 0.31, 2.64, 0.32, accent);
-                box(scene, x + dx, 1.58, z, 0.49, 0.22, 0.45, dark);
+        case 'hospital': // metal stretcher, mattress, drip stand, cabinet in the pharmacy
+            if (i===4) for(let k=0;k<4;k++) b(0,k*.42,0,1.64,.36,.45,k===2?'#627c7c':'#a0b4ae');
+            else {
+                for(const dx of [-.46,.46]) for(const dz of [-.75,.75]) b(dx,0,dz,.08,.63,.08,'#7f9497');
+                b(0,.55,0,1.06,.13,1.95,'#a6b5ad'); b(0,.68,0,.88,.09,1.71,'#c8c8ad');
+                b(0,.75,-.63,.67,.11,.36,'#d7dddd'); b(.7,0,-.59,.058,1.97,.06,'#abb9bf');
+                b(.7,1.74,-.57,.19,.32,.09,'#a7d5bf');
             }
-            box(scene, x, 2.63, z, 1.4, 0.3, 0.35, accent);
             break;
-        case 'frames':
-            box(scene, x, 0, z, 1.8, 2.29, 0.2, accent);
-            box(scene, x, 0.25, z + 0.11, 1.46, 1.81, 0.045, color('#8ba1ab'));
-            box(scene, x - 0.37, 0.25, z + 0.15, 0.07, 1.8, 0.04, color('#c6d6d3'));
+        case 'foundry': // raised furnace with an ember bed
+            b(0,0,0,1.9,1.52,1.68,'#65403a'); b(0,.34,.85,1.35,.62,.056,'#291b20');
+            b(0,.38,.891,1.08,.29,.044,'#ef7954'); b(0,.28,.91,1.13,.08,.054,'#ffbd76');
+            b(0,1.48,-.28,.59,2.5,.58,'#513d42');
             break;
-        case 'planters':
-            box(scene, x, 0, z, 1.78, 0.45, 0.78, accent);
-            for (const dx of [-0.51, 0, 0.52]) {
-                box(scene, x + dx, 0.45, z, 0.31, 1.1 + dx * 0.4, 0.28, color('#618756'), dx);
+        case 'sewer': // iron grates, pipes and wheel
+            for (const off of [-.68,-.34,0,.34,.68]) b(off,.1,0,.09,1.65,.13,'#4e584f');
+            for (const y of [.28,1.48]) b(0,y,.02,1.51,.12,.14,'#859264');
+            for(const dx of [-.82,.82]) { b(dx,0,-.34,.3,2.2,.33,'#6e7e57'); b(dx,1.4,-.32,.39,.18,.39,'#9b8f63'); }
+            break;
+        case 'hotel': // armchair in the lobby, beds and side tables in the rooms
+            b(0,0,.07,1.52,.41,1.08,'#754451'); b(0,.39,-.43,1.54,.72,.24,'#a36d6b');
+            for(const dx of [-.65,.65]) b(dx,.35,.1,.21,.27,1.02,'#996571');
+            b(-.99,0,-.06,.38,.54,.42,'#8f684d'); b(-.99,.54,-.06,.055,.46,.055,'#a27858');
+            s(-.99,.85,-.06,.36,.27,'#ffd39c');
+            break;
+        case 'frost':
+            for(const dx of [-.69,-.28,.28,.57]) s(dx,0,dx*.51,.68,1.8+dx*.55,dx>0?'#a2d0ed':'#719aba',-dx*.36);
+            if(i===3) { b(-.82,0,-.75,.22,2.8,.23,'#526173'); b(.82,0,-.75,.22,2.8,.23,'#526173'); b(0,2.65,-.75,1.75,.18,.25,'#708093'); s(0,1.55,-.75,.58,.8,'#9ea7ae'); }
+            break;
+        case 'forest':
+            if(i===0||i===3) {
+                b(0,0,.17,1.6,.19,.74,'#685744'); s(0,.18,.12,1.22,1.07,'#827563'); b(.75,.02,.5,.49,.28,.42,'#524738');
+            } else if(i===4) {
+                for(const y of [.15,.51,.87,1.23]) b(0,y,0,1.9,.31,.58,'#795f48');
+                s(0,1.45,0,2.1,1.01,'#6c7864');
+            } else if(i===1) b(0,.003,0,2.15,.012,2.25,'#506c6a');
+            else tree(scene,x,z,i);
+            break;
+        case 'airfield':
+            if(i===2||i===1) { // fuselage, swept wings, tail plane, cockpit
+                b(0,.64,0,.8,.57,4,'#a4998d'); b(0,.68,.1,4.8,.11,.86,'#8e8b87',.17);
+                b(0,.76,-1.53,.13,1.2,.57,'#a46b59'); b(0,.93,-1.49,1.92,.075,.46,'#9e8174');
+                b(0,1.19,1.01,.58,.22,.75,'#657f89'); b(0,.21,.7,.50,.45,.24,'#524845');
+            } else {
+                b(0,0,0,1.55,.83,1.16,'#8c634c'); b(-.27,.82,0,.64,.58,.71,'#a7815f');
             }
             break;
-        case 'columns':
-            for (const dx of [-0.53, 0.53]) box(scene, x + dx, 0, z, 0.58, 2.9 - dx, 0.72, accent, dx * 0.64);
+        case 'harbor':
+            if(i===4) {
+                for(let k=0;k<4;k++) b(0,k*.93,0,1.15-k*.105,.93,1.15-k*.105,k%2?'#a45f54':'#c4b49b');
+                b(0,3.72,0,.88,.37,.88,'#ffe4a6'); s(0,4.09,0,1.1,.54,'#785851');
+            } else {
+                b(0,0,0,1.92,.96,1.21,'#7a5d4e'); s(0,.96,0,2.03,.76,'#694849'); b(0,.44,.62,.45,.37,.05,'#ecbb84');
+                b(-.66,.04,.81,.21,.45,.22,'#9b8568');
+            }
             break;
-        case 'antenna':
-            box(scene, x, 0, z, 0.12, 2.62, 0.18, accent);
-            for (const y of [0.55, 1.16, 1.87, 2.29]) box(scene, x, y, z, 1.85 - y * 0.26, 0.12, 0.49, accent);
+        case 'cave':
+            for(const dx of [-.57,-.25,.13,.44,.66]) s(dx,0,dx*.6,.5,1.53+Math.abs(dx)*1.55,dx>0?'#b599d5':'#765d91',dx*.55);
             break;
-        case 'crates':
-            box(scene, x, 0, z, 1.55, 0.78, 0.9, accent);
-            box(scene, x - 0.36, 0.78, z, 0.68, 0.52, 0.72, multiply(accent, 1.18));
+        case 'cathedral':
+            for(const row of [-.56,.53]) { b(0,.34,row,1.72,.14,.38,'#916654'); b(0,.46,row-.17,1.72,.45,.12,'#6e4c54'); b(-.63,0,row,.13,.44,.13); b(.63,0,row,.13,.44,.13); }
+            if(i===5) { b(0,.65,.2,1.27,.45,.69,'#8e7587'); b(0,1.13,.2,.11,1.23,.11,'#c5a3a9'); b(0,1.88,.2,.8,.105,.1,'#c5a3a9'); }
             break;
     }
 }
 
-function buildStation(level) {
+function tileDetail(scene, x,z,mx,mz,biome) {
+    const b=(ox,y,oz,w,h,d,t)=>box(scene,mx+ox,y,mz+oz,w,h,d,color(t));
+    const key=(x*31+z*47)%19;
+    switch(biome.floor) {
+        case 'tiles': b(0,.004,0,2.98,.009,.018,'#a9b9b4'); b(0,.004,0,.018,.009,2.98,'#a9b9b4'); break;
+        case 'rail': if(key%3===0) for(const a of [-.59,.59]) b(a,.014,0,.079,.021,2.94,'#b27e63'); break;
+        case 'channel': if(key%4===0) b(0,.004,0,.91,.009,2.94,'#506f62'); break;
+        case 'carpet': if(x%2===0) { b(0,.007,0,1.34,.009,2.99,'#784856'); b(.64,.012,0,.045,.006,2.99,'#b78b72'); } break;
+        case 'snow': if(key%2===0) b(-.61,.004,.57,.84,.009,1.26,'#9bb5c5'); break;
+        case 'earth': if(key%3===0) b(-.63,.006,.57,.56,.01,.29,'#6f6454'); break;
+        case 'runway': if(z%2===0&&x%3===0) b(0,.012,0,.16,.015,2.09,'#cab795'); break;
+        case 'planks': for(const off of [-.99,0,.99]) b(0,.004,off,2.95,.008,.029,'#947b67'); break;
+        case 'mosaic': if(key%2===0) { b(0,.008,0,.62,.01,.62,'#9d768a'); b(0,.014,0,.26,.006,.22,'#c28a84'); } break;
+        default: if(key%4===0) b(0,.01,0,1.19,.03,.07,'#927c75');
+    }
+}
+
+export function buildStation(level) {
     const { grid, rooms, panels, control, core, palette } = level;
+    const biome = biomes[level.biome] ?? biomes.tomb;
     const wall = color(palette.wall), trim = color(palette.trim), light = color(palette.light);
-    const wallBase = multiply(trim, 0.76);
     const floor = color(palette.floor);
     const floorColors = [0.91, 1.015, 1.05, 0.94].map(shade => multiply(floor, shade));
     const scene = [];
     for (let z = 0; z < grid.length; z++) for (let x = 0; x < grid[z].length; x++) {
         if (!grid[z][x]) continue;
         const px = x * CELL, pz = z * CELL, mx = px + CELL / 2, mz = pz + CELL / 2;
-        face(scene, [px, 0, pz], [px + CELL, 0, pz], [px + CELL, 0, pz + CELL], [px, 0, pz + CELL], floorColors[(x * 7 + z * 11) % 4]);
+        const room = rooms.find(g => x >= g.x && x < g.x + g.w && z >= g.z && z < g.z + g.h);
         const feature = level.features.get(`${x},${z}`);
-        const ceiling = feature?.kind === 'low' ? LOW_CLEARANCE : 3.24;
-        face(scene, [px, ceiling, pz], [px + CELL, ceiling, pz], [px + CELL, ceiling, pz + CELL], [px, ceiling, pz + CELL], color(palette.ceiling));
+        const open = openToSky(biome, room?.name);
+        const key = (x*79+z*103)%17;
+        const roof = biome.roof + (level.biome==='cave' ? .31*(key%6) : room ? .45 : 0);
+        face(scene,[px,0,pz],[px+CELL,0,pz],[px+CELL,0,pz+CELL],[px,0,pz+CELL],floorColors[(x*7+z*11)%4]);
+        if(!open) face(scene,[px,roof,pz],[px+CELL,roof,pz],[px+CELL,roof,pz+CELL],[px,roof,pz+CELL],color(palette.ceiling));
         if (feature?.kind === 'low') {
-            const axisZ = feature.axis === 'z';
-            box(scene, mx, LOW_CLEARANCE, mz, axisZ ? CELL - 0.01 : CELL, 3.24 - LOW_CLEARANCE, axisZ ? CELL : CELL - 0.01, trim);
-            for (const dz of [-1.38, 1.38]) box(scene, mx + (axisZ ? 0 : dz), LOW_CLEARANCE, mz + (axisZ ? dz : 0),
-                axisZ ? 2.75 : 0.14, 0.07, axisZ ? 0.14 : 2.75, color('#e4b56b'));
+            const axisZ=feature.axis==='z';
+            const surface=level.biome==='forest'?'#635140':level.biome==='cave'?'#705972':palette.trim;
+            box(scene,mx,LOW_CLEARANCE,mz,CELL-.01,Math.max(.22,(open?1.62:roof)-LOW_CLEARANCE),CELL-.01,color(surface));
+            for(const d of [-1.38,1.38]) box(scene,mx+(axisZ?0:d),LOW_CLEARANCE,mz+(axisZ?d:0),axisZ?2.75:.14,.065,axisZ?.14:2.75,light);
         }
         if (feature?.kind === 'step') {
-            const acrossX = feature.axis === 'z';
-            box(scene, mx, 0, mz, acrossX ? CELL : STEP_HALF_DEPTH * 2, STEP_HEIGHT, acrossX ? STEP_HALF_DEPTH * 2 : CELL, dark);
-            box(scene, mx, STEP_HEIGHT, mz, acrossX ? CELL : 0.29, 0.016, acrossX ? 0.29 : CELL, color('#e4b56b'));
+            const acrossX=feature.axis==='z';
+            box(scene,mx,0,mz,acrossX?CELL:STEP_HALF_DEPTH*2,STEP_HEIGHT,acrossX?STEP_HALF_DEPTH*2:CELL,multiply(trim,.67));
+            box(scene,mx,STEP_HEIGHT,mz,acrossX?CELL:.24,.013,acrossX?.24:CELL,light);
         }
-        const r = rooms.find(g => x >= g.x && x < g.x + g.w && z >= g.z && z < g.z + g.h);
-        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-            if (grid[z + dz]?.[x + dx]) continue;
-            const wx = mx + dx * (CELL / 2 + 0.05), wz = mz + dz * (CELL / 2 + 0.05);
-            const w = dx ? 0.1 : CELL, d = dx ? CELL : 0.1;
-            box(scene, wx, 0, wz, w, 3.24, d, wall);
-            const insetX = wx - dx * 0.065, insetZ = wz - dz * 0.065;
-            box(scene, insetX, 0, insetZ, dx ? 0.085 : CELL, 0.43, dx ? CELL : 0.085, wallBase);
-            box(scene, insetX, 2.76, insetZ, dx ? 0.077 : CELL, 0.075, dx ? CELL : 0.077, r ? rgb(r.tone) : trim);
-            if ((x * 13 + z * 19 + dx) % 5 === 0) {
-                box(scene, insetX, 0.45, insetZ, dx ? 0.09 : 0.22, 2.3, dx ? 0.22 : 0.09, trim);
+        for (const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            if (grid[z+dz]?.[x+dx]) continue;
+            const wx=mx+dx*(CELL/2+.05), wz=mz+dz*(CELL/2+.05);
+            const strip=(y,h,t,depth=.10)=>box(scene,wx,y,wz,dx?depth:CELL,h,dx?CELL:depth,t);
+            if(open) {
+                if(biome.boundary==='trees') {
+                    strip(0,.86,wall,.46);
+                    tree(scene,wx+dx*.33-dz*.45,wz+dz*.33+dx*.45,key);
+                    if(key%2===0) tree(scene,wx+dx*1.9+dz*.86,wz+dz*1.9-dx*.86,key+4);
+                } else if(biome.boundary==='fence'||biome.boundary==='coast') {
+                    strip(0,.33,multiply(wall,.64),.20);
+                    strip(.96,.10,trim,.13);
+                    const n=biome.boundary==='fence'?5:3;
+                    for(let j=0;j<n;j++){const t=j*CELL/n-CELL/2+.10;box(scene,wx+dz*t,0,wz+dx*t,.095,1.16,.095,wall);}
+                    if(biome.boundary==='coast') box(scene,wx+dx*2.1,-.18,wz+dz*2.1,dx?4.0:CELL,.06,dx?CELL:4.0,color('#475267'));
+                } else {
+                    strip(0,.82,wall,.47); strip(.78,.15,light,.59);
+                    if(key%3===0) tree(scene,wx+dx*.72,wz+dz*.72,key,true);
+                }
+                continue;
             }
+            strip(0,roof,wall);
+            if(biome.boundary==='tiles'){ strip(0,.88,multiply(trim,.82),.14); strip(1.10,.1,light,.125); }
+            else if(biome.boundary==='paneling'){ strip(0,1.05,trim,.21); strip(.97,.08,light,.24); strip(roof-.35,.16,multiply(wall,1.22),.17); }
+            else if(biome.boundary==='glass' && key%3!==0){
+                strip(1.35,roof*.60,multiply(trim,.66),.19); strip(1.53,roof*.53,key%2?color('#885d82'):color('#6b7297'),.233);
+                for(const y of [1.48,2.22,3.06]) strip(y,.075,light,.25);
+                box(scene,wx,1.45,wz,.32,roof*.54,.32,multiply(trim,.66));
+            } else if(biome.boundary==='crystal'){
+                spire(scene,wx-dx*.13,0,wz-dz*.13,.99,roof*.89,multiply(trim,.91),key%2?.32:-.34);
+                if(key%3===0) spire(scene,wx-dx*.28,0,wz-dz*.28,.62,1.53,light,.28);
+            } else if(biome.boundary==='steel') { strip(0,.44,trim,.13); strip(roof-.64,.25,light,.32); }
+            else { for(let h=.44;h<roof;h+=.61) strip(h,.035,multiply(trim,.74),.18); }
         }
-        if (!feature && ((x * 7 + z * 3) % 4 === 0 || (r && (x + z) % 6 === 0))) {
-            box(scene, mx, 3.09, mz, 1.57, 0.15, 0.49, dark);
-            box(scene, mx, 3.053, mz, 1.36, 0.06, 0.36, (x + z) % 8 ? light : color('#aa8860'));
+        if(!feature && !open && ((x*7+z*3)%4===0||(room&&(x+z)%6===0))) {
+            if(biome.boundary==='crystal') spire(scene,mx,roof-.83,mz,.74,.95,trim,.12);
+            else box(scene,mx,roof-.23,mz,biome.boundary==='tiles'?2.15:.86,.13,.36,light);
         }
-        if ((x + z) % 4 === 0) box(scene, mx, 0.012, mz, 0.92, 0.01, 0.07, color('#887c54'));
+        if(open && key===3) {
+            box(scene,mx+.95,0,mz+.95,.09,2.16,.09,trim);
+            box(scene,mx+.95,1.91,mz+.95,.26,.30,.26,light);
+        }
+        tileDetail(scene,x,z,mx,mz,biome);
     }
-    if (level.motif !== 'station') for (const r of rooms) {
-        landmark(scene, (r.x + r.w - 1.1) * CELL, (r.z + 0.47) * CELL, level.motif, trim);
-    }
+    rooms.forEach((r,i)=>landmark(scene,(r.x+r.w-1.02)*CELL,(r.z+.6)*CELL,level.biome,trim,i));
     for (const panel of panels) {
-        box(scene, panel.x, 0, panel.z, 0.87, 0.82, 0.55, dark);
-        box(scene, panel.x, 0.81, panel.z, 1.06, 0.16, 0.72, color('#a2a398'));
-        box(scene, panel.x, 0.976, panel.z, 0.74, 0.017, 0.44, color('#69c1a6'));
+        box(scene,panel.x,0,panel.z,.87,.82,.55,multiply(trim,.56));
+        box(scene,panel.x,.81,panel.z,1.06,.16,.72,multiply(trim,1.28));
+        box(scene,panel.x,.976,panel.z,.74,.017,.44,color('#69c1a6'));
     }
-    box(scene, control.x, 0, control.z, 1.8, 0.77, 1.7, color('#534c3b'));
-    box(scene, control.x, 0.77, control.z, 2.08, 0.16, 1.98, color('#9c8b5b'));
-    box(scene, control.x, 0.93, control.z, 0.45, 0.09, 0.45, color('#ed8b66'));
-    box(scene, core.x, 0, core.z, 1.85, 0.045, 1.85, color('#372c29'));
+    box(scene,control.x,0,control.z,1.8,.77,1.7,multiply(trim,.68));
+    box(scene,control.x,.77,control.z,2.08,.16,1.98,trim);
+    box(scene,control.x,.93,control.z,.45,.09,.45,color('#ed8b66'));
+    box(scene,core.x,0,core.z,1.85,.045,1.85,color('#634652'));
     return new Float32Array(scene);
 }
 
@@ -267,7 +365,7 @@ export function renderer(canvas, { preview = false } = {}) {
     gl.clearColor(0.071, 0.050, 0.070, 1);
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const attrs = ['aPoint', 'aColor'].map(n => gl.getAttribLocation(program, n));
-    const uniforms = Object.fromEntries(['uEye', 'uForward', 'uRight', 'uUp', 'uAspect', 'uTime', 'uHunt', 'uReduceMotion'].map(n => [n, gl.getUniformLocation(program, n)]));
+    const uniforms = Object.fromEntries(['uEye', 'uForward', 'uRight', 'uUp', 'uAspect', 'uTime', 'uHunt', 'uReduceMotion', 'uFogColor', 'uFogRange'].map(n => [n, gl.getUniformLocation(program, n)]));
     const staticBuffer = gl.createBuffer(), dynamicBuffer = gl.createBuffer();
     let activeLevel = '', stationCount = 0;
     const draw = (buffer, count) => {
@@ -292,7 +390,11 @@ export function renderer(canvas, { preview = false } = {}) {
         if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; gl.viewport(0, 0, width, height); }
         const yaw = camera.angle, pitch = camera.pitch;
         const s = Math.sin(yaw), c = Math.cos(yaw), ps = Math.sin(pitch), pc = Math.cos(pitch);
+        const environment = biomes[level.biome] ?? biomes.tomb;
+        gl.clearColor(...color(preview ? '#160f19' : environment.sky), 1);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.uniform3fv(uniforms.uFogColor, color(preview ? '#160f19' : environment.fog));
+        gl.uniform1f(uniforms.uFogRange, preview ? 38 : environment.range);
         gl.uniform3f(uniforms.uEye, camera.x, camera.y, camera.z);
         gl.uniform3f(uniforms.uForward, s * pc, ps, c * pc);
         gl.uniform3f(uniforms.uRight, c, 0, -s);

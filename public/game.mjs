@@ -171,7 +171,7 @@ function fillVotes() {
         });
         return b;
     }));
-    text('voted', !state.you.alive ? 'Você pode acompanhar a reunião.' : state.meeting.voted ? 'Voto registrado.' : 'Escolha quem retirar da estação.');
+    text('voted', !state.you.alive ? 'Você pode acompanhar a reunião.' : state.meeting.voted ? 'Voto registrado.' : 'Escolha quem retirar da partida.');
 }
 
 function drawMap() {
@@ -655,7 +655,7 @@ function showHud() {
     $('interact').hidden = !label;
     text('interact', label ? label + (touch.coarse.matches ? '' : ' · E') : '');
     text('nearest', p.working ? 'Operação em andamento. Fique perto do painel.' : !p.alive ? 'Você pode acompanhar a rodada e abrir o rádio.' :
-        state.blackout && !impostor ? 'Sabotagem ativa. Restaure as luzes no Controle.' :
+        state.blackout && !impostor ? `Sabotagem ativa. Restaure as luzes em ${level.rooms[0].name}.` :
         impostor && !a.summon && !state.hunt ? `Invocação em ${duration(p.readyAt)}` : '');
 }
 

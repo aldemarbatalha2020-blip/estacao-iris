@@ -23,45 +23,45 @@ const silhouettes = [
 // Cada planta tem salas e ligações próprias. Nos corredores marcados, é preciso pular ou abaixar.
 // Ligação: índices das salas, direção da primeira curva, largura e obstáculo opcional.
 const plans = [
-    { id: 'arquivo-submerso', name: 'Arquivo Submerso', hint: 'Passarelas baixas e luz verde entre estantes inundadas.',
-        palette: ['#638884','#405c61','#93a7a3','#cdf6db','#3e685b'], motif: 'shelves',
-        rooms: [['Eclusa',2,8,5,4],['Registros',2,2,5,3,'Restaurar arquivos'],['Filtro',10,2,4,4,'Trocar membrana'],['Bomba',11,9,5,4,'Ligar bombas'],['Reserva',19,4,4,5,'Verificar pressão'],['Sumidouro',19,13,4,4]],
+    { id: 'arquivo-submerso', name: 'Hospital Santa Bruma', hint: 'Macas e divisórias entre alas. Agache na passagem de manutenção para despistar o Sussurro.',
+        palette: ['#94aaa3','#52656a','#899a96','#d7f5ee','#547c7f'], biome: 'hospital',
+        rooms: [['Recepção',2,8,5,4],['Enfermaria',2,2,5,3,'Restaurar monitores'],['Centro cirúrgico',10,2,4,4,'Religar luz cirúrgica'],['Lavanderia',11,9,5,4,'Isolar tubulação'],['Farmácia',19,4,4,5,'Abrir dispensário'],['Necrotério',19,13,4,4]],
         routes: [[0,1,'z',1,'low'],[0,3,'x',2],[1,2,'x',1],[2,4,'x',1],[2,3,'z',1],[3,5,'x',1,'step'],[4,5,'z',1]] },
-    { id: 'fundicao', name: 'Fundição Solar', hint: 'Cruze trilhos e atalhos ao redor das fornalhas.',
-        palette: ['#b97145','#7c4936','#8b7156','#ffe4aa','#8a5233'], motif: 'pipes',
+    { id: 'fundicao', name: 'Fundição das Brasas', hint: 'O galpão abre acima das fornalhas. Salte os trilhos e evite correr quando a Fagulha estiver à solta.',
+        palette: ['#75504c','#594344','#55404a','#ffc480','#ab593e'], biome: 'foundry',
         rooms: [['Galpão',1,8,5,5],['Caldeira',8,2,5,3,'Fechar válvulas'],['Forja',8,8,6,5,'Resfriar a liga'],['Oficina',9,16,4,3,'Soldar contatos'],['Expedição',18,4,5,4,'Liberar esteira'],['Fornalha',19,13,5,5]],
         routes: [[0,2,'x',2,'step'],[1,2,'z',1],[2,3,'z',1,'step'],[1,4,'x',1],[4,5,'z',2],[2,5,'x',1],[3,5,'x',1]] },
-    { id: 'condutos', name: 'Condutos de Selênio', hint: 'Dutos estreitos conectam salas pequenas; agache nos trechos marcados.',
-        palette: ['#83955f','#525d40','#a1a273','#e4efae','#637345'], motif: 'ducts',
-        rooms: [['Inspeção',11,9,4,4],['Compressor',2,2,4,3,'Equalizar compressão'],['Cabos',12,2,4,3,'Reencaixar fiação'],['Exaustão',23,3,4,4,'Trocar registro'],['Captação',4,15,4,3,'Ajustar captação'],['Drenagem',21,15,4,4]],
-        routes: [[0,2,'z',1,'low'],[2,1,'x',1],[1,4,'z',1,'low'],[4,0,'x',1],[0,5,'x',1,'low'],[5,3,'z',1],[2,3,'x',1]] },
-    { id: 'arquivo-espelhado', name: 'Arquivo Espelhado', hint: 'Alas parecidas confundem a orientação. Use o mapa antes de cruzar os corredores.',
-        palette: ['#967e9a','#57475b','#b49ca9','#f6ddfb','#6f5475'], motif: 'frames',
-        rooms: [['Pórtico',11,9,5,4],['Índice Oeste',3,2,5,4,'Reindexar volumes'],['Índice Leste',20,2,5,4,'Verificar volumes'],['Cofre Oeste',3,15,5,4,'Rearmar fechadura'],['Cofre Leste',20,15,5,4,'Sincronizar leitores'],['Espelho',12,2,3,3]],
+    { id: 'condutos', name: 'Esgoto das Marés Mortas', hint: 'Tubos atravessam passagens apertadas. Pule as comportas baixas e agache sob os coletores.',
+        palette: ['#69755b','#41594a','#59644e','#c8d597','#496f5a'], biome: 'sewer',
+        rooms: [['Poço de acesso',11,9,4,4],['Grade Norte',2,2,4,3,'Erguer grades'],['Coletor',12,2,4,3,'Desviar vazão'],['Reservatório',23,3,4,4,'Abrir comporta'],['Estação de bombas',4,15,4,3,'Partir bombas'],['Deságue',21,15,4,4]],
+        routes: [[0,2,'z',1,'low'],[2,1,'x',1],[1,4,'z',1,'low'],[4,0,'x',1],[0,5,'x',1,'step'],[5,3,'z',1],[2,3,'x',1]] },
+    { id: 'arquivo-espelhado', name: 'Hotel do Último Hóspede', hint: 'Use o mapa para distinguir as alas do hotel, ligadas por salões e corredores espelhados.',
+        palette: ['#744c59','#4f3142','#886d78','#ffd1ad','#a66459'], biome: 'hotel',
+        rooms: [['Saguão',11,9,5,4],['Quartos Oeste',3,2,5,4,'Verificar chaves'],['Quartos Leste',20,2,5,4,'Religar interfone'],['Salão de baile',3,15,5,4,'Restaurar vitrola'],['Lavanderia',20,15,5,4,'Destravar serviço'],['Quarto 13',12,2,3,3]],
         routes: [[0,1,'x',1],[0,2,'x',1],[0,3,'x',1],[0,4,'x',1],[1,5,'x',1,'step'],[2,5,'x',1],[1,3,'z',1],[2,4,'z',1,'low'],[3,4,'x',1]] },
-    { id: 'camara-polar', name: 'Câmara Polar', hint: 'Salas frias e corredores largos favorecem fugas em grupo.',
-        palette: ['#89aab8','#526a7d','#bacbd0','#e3f8ff','#648699'], motif: 'crates',
-        rooms: [['Anteparo',4,4,5,5],['Geladeira',12,2,5,4,'Calibrar temperatura'],['Cristais',21,3,5,5,'Guardar as amostras'],['Núcleo',12,10,5,5,'Reparar refrigeração'],['Degelo',4,16,5,4,'Drenar condensação'],['Geada',21,15,5,4]],
+    { id: 'camara-polar', name: 'Mosteiro do Gelo Eterno', hint: 'Pátios abertos sob as estrelas separam os claustros. A Névoa procura quem se afasta do grupo.',
+        palette: ['#829dac','#728fa6','#a0b5c2','#c4f3ff','#6387ab'], biome: 'frost',
+        rooms: [['Portão nevado',4,4,5,5],['Claustro',12,2,5,4,'Destravar claustro'],['Jardim congelado',21,3,5,5,'Recolher cristais'],['Pátio do sino',12,10,5,5,'Soltar o sino'],['Refúgio',4,16,5,4,'Acender aquecedor'],['Gruta selada',21,15,5,4]],
         routes: [[0,1,'x',2],[1,2,'x',2],[1,3,'z',1],[0,4,'z',2,'step'],[4,3,'x',1],[3,5,'x',2],[2,5,'z',1,'low']] },
-    { id: 'estufa-noturna', name: 'Estufa Noturna', hint: 'As divisórias da estufa abrem rotas laterais para fugir do Vulto.',
-        palette: ['#72844c','#465638','#8b8157','#f0da96','#526b43'], motif: 'planters',
-        rooms: [['Portaria',2,12,5,4],['Germinação',3,3,5,5,'Reativar irrigação'],['Herbário',12,4,4,4,'Organizar sementes'],['Mudas',11,13,4,4,'Medir umidade'],['Luz Artificial',21,4,4,5,'Religar lâmpadas'],['Raízes',21,13,5,5]],
-        routes: [[0,1,'z',2],[0,3,'x',1],[1,2,'x',1,'step'],[2,3,'z',2],[2,4,'x',1],[3,5,'x',1,'low'],[4,5,'z',2],[1,3,'x',1]] },
-    { id: 'hangar-desativado', name: 'Hangar Desativado', hint: 'Uma pista central aberta liga depósitos fechados e rotas técnicas.',
-        palette: ['#956b56','#64534b','#9b8276','#ffe5c4','#79604c'], motif: 'crates',
-        rooms: [['Torre',3,3,5,4],['Cabine',13,2,4,4,'Testar cabine'],['Pista',9,9,10,4,'Liberar a pista'],['Cargas',3,15,5,4,'Registrar carga'],['Ferramentas',21,5,5,5,'Trocar ferramentas'],['Docas',21,15,5,4]],
+    { id: 'estufa-noturna', name: 'Floresta dos Sussurros', hint: 'Clareiras, troncos caídos e trilhas a céu aberto. Contorne os limites de mata fechada para quebrar a linha de visão.',
+        palette: ['#394c3d','#414b36','#5c6552','#d2bb8f','#5f5240'], biome: 'forest',
+        rooms: [['Acampamento',2,12,5,4],['Lago Negro',3,3,5,5,'Sondar margem'],['Trilha das fitas',12,4,4,4,'Recolher marcadores'],['Clareira',11,13,4,4,'Acender baliza'],['Cabana',21,4,4,5,'Ligar gerador'],['Raiz oca',21,13,5,5]],
+        routes: [[0,1,'z',2,'step'],[0,3,'x',1],[1,2,'x',1],[2,3,'z',2],[2,4,'x',1],[3,5,'x',1,'low'],[4,5,'z',2],[1,3,'x',1]] },
+    { id: 'hangar-desativado', name: 'Aeródromo do Voo Perdido', hint: 'O avião abandonado marca a pista larga. As rotas fechadas pelas docas oferecem cobertura.',
+        palette: ['#726766','#544d52','#89827e','#ffc8a5','#8d7061'], biome: 'airfield',
+        rooms: [['Torre',3,3,5,4],['Cabine',13,2,4,4,'Testar cabine'],['Pista',9,9,10,4,'Liberar a pista'],['Cargas',3,15,5,4,'Registrar carga'],['Oficina',21,5,5,5,'Trocar ferramentas'],['Docas',21,15,5,4]],
         routes: [[0,1,'x',1],[0,2,'z',1],[1,2,'z',1,'step'],[2,3,'x',2],[2,4,'x',2],[2,5,'x',2,'step'],[4,5,'z',1,'low'],[3,5,'x',1]] },
-    { id: 'frequencia-zero', name: 'Frequência Zero', hint: 'Trechos longos levam aos emissores. Corridas chamam a atenção do Eco.',
-        palette: ['#948454','#5e553c','#aa9f80','#f2e2a5','#6c6148'], motif: 'antenna',
-        rooms: [['Sinal',12,16,5,4],['Rádio',2,15,4,4,'Restaurar rádio'],['Relay Norte',3,2,4,4,'Parear retransmissor'],['Gravação',12,3,5,4,'Sincronizar gravação'],['Antena Leste',21,3,4,4,'Mirar antena'],['Silêncio',21,15,4,4]],
+    { id: 'frequencia-zero', name: 'Vila do Farol Afogado', hint: 'Trapiches e casas iluminadas a querosene contornam o cais. Tábuas e redes cortam os atalhos.',
+        palette: ['#665b54','#56514d','#7c6958','#ffe1a8','#6d5647'], biome: 'harbor',
+        rooms: [['Estrada costeira',12,16,5,4],['Atracadouro',2,15,4,4,'Conferir amarras'],['Pescaria',3,2,4,4,'Recolher boias'],['Mercado',12,3,5,4,'Abrir armazém'],['Farol',21,3,4,4,'Acender farol'],['Casa das marés',21,15,4,4]],
         routes: [[0,1,'x',1],[1,2,'z',1,'step'],[2,3,'x',1],[3,4,'x',1,'low'],[4,5,'z',1],[0,5,'x',1],[0,3,'z',2,'step']] },
-    { id: 'galerias-de-basalt', name: 'Galerias de Basalto', hint: 'Bifurcações e passagens baixas cortam o trajeto entre galerias.',
-        palette: ['#817986','#4b4553','#a195a5','#eee0f5','#605369'], motif: 'columns',
-        rooms: [['Marco',11,8,5,4],['Galeria Alta',2,2,6,3,'Medir vibração'],['Extração',19,2,5,4,'Religar broca'],['Minerais',2,12,4,5,'Catalogar minerais'],['Perfuração',12,15,5,4,'Travar a perfuratriz'],['Fenda',21,13,4,5]],
+    { id: 'galerias-de-basalt', name: 'Caverna do Osso Negro', hint: 'Cristais marcam bifurcações de teto irregular. Agache nas fendas e use as marcas para se orientar.',
+        palette: ['#5e536b','#514754','#65556a','#ccaff8','#74578c'], biome: 'cave',
+        rooms: [['Boca da caverna',11,8,5,4],['Galeria alta',2,2,6,3,'Medir vibração'],['Carvão',19,2,5,4,'Religar broca'],['Leito de cristais',2,12,4,5,'Marcar cristais'],['Poço de ossos',12,15,5,4,'Travar guincho'],['Fenda profunda',21,13,4,5]],
         routes: [[0,1,'x',1,'low'],[0,2,'x',1],[0,3,'x',1],[0,4,'z',1,'step'],[0,5,'x',1],[1,3,'z',1],[2,5,'z',1,'low'],[3,4,'x',1],[4,5,'x',1]] },
-    { id: 'torre-do-vigia', name: 'Torre do Vigia', hint: 'O último setor reúne barreiras, dutos e atalhos entre os painéis de defesa.',
-        palette: ['#8e9a65','#4e5943','#bdba8f','#f2ffc4','#65714a'], motif: 'antenna',
-        rooms: [['Bastião',11,10,5,5],['Anel Oeste',2,3,5,4,'Destravar o anel oeste'],['Observatório',12,2,4,4,'Ajustar a lente'],['Anel Leste',22,3,5,4,'Destravar o anel leste'],['Células',3,15,5,4,'Carregar baterias'],['Vigília',21,15,5,5]],
+    { id: 'torre-do-vigia', name: 'Catedral das Cinzas', hint: 'Naves altas e vitrais rachados cercam a cripta. Há passagens secretas e barreiras no trajeto até o altar.',
+        palette: ['#827087','#53394d','#6b526f','#ffd3ae','#985d81'], biome: 'cathedral',
+        rooms: [['Nave',11,10,5,5],['Sacristia',2,3,5,4,'Abrir sacristia'],['Torre sineira',12,2,4,4,'Tocar o sino'],['Capela Leste',22,3,5,4,'Conferir lamparinas'],['Claustro de cinzas',3,15,5,4,'Destravar claustro'],['Altar de cinzas',21,15,5,5]],
         routes: [[0,2,'z',1,'step'],[2,1,'x',1,'low'],[2,3,'x',1],[0,4,'x',1,'low'],[0,5,'x',1,'step'],[1,4,'z',1],[3,5,'z',1,'low'],[4,5,'x',2],[0,1,'x',1],[0,3,'x',1]] }
 ];
 
@@ -73,6 +73,16 @@ function build(plan, monster) {
     const roomAt = (x, z) => rooms.some(r => x >= r.x && x < r.x + r.w && z >= r.z && z < r.z + r.h);
     const midpoint = r => ({ x: r.x + Math.floor(r.w / 2), z: r.z + Math.floor(r.h / 2) });
     for (const r of rooms) for (let z = r.z; z < r.z + r.h; z++) for (let x = r.x; x < r.x + r.w; x++) cells[z][x] = 1;
+    // Break the rectilinear rooms in outdoor and geological maps before carving the connecting trails.
+    if (['forest', 'frost', 'harbor', 'cave'].includes(plan.biome)) {
+        for (const [i, r] of rooms.entries()) {
+            const farX = r.x + r.w - 1, farZ = r.z + r.h - 1;
+            if (plan.biome !== 'harbor' || i % 2 === 0) cells[r.z][r.x] = 0;
+            if (plan.biome !== 'frost' || i % 2 === 1) cells[farZ][farX] = 0;
+            if (plan.biome === 'forest' && i !== 4) cells[r.z][farX] = 0;
+            if (plan.biome === 'cave' && i % 2 === 0) cells[farZ][r.x] = 0;
+        }
+    }
     const features = new Map();
     for (const [from, to, first, width, feature] of plan.routes) {
         const a = midpoint(rooms[from]), b = midpoint(rooms[to]);
@@ -98,7 +108,7 @@ function build(plan, monster) {
     }
     const entry = midpoint(rooms[0]), nest = midpoint(rooms.at(-1));
     const panels = rooms.flatMap((r, i) => r.task ? [{ id: `${plan.id}-${i}`, name: r.task, room: r.name, ...center(r.x + 1, r.z + 1) }] : []);
-    return Object.freeze({ id: plan.id, name: plan.name, hint: plan.hint, motif: plan.motif,
+    return Object.freeze({ id: plan.id, name: plan.name, hint: plan.hint, biome: plan.biome,
         palette: Object.freeze({ wall, floor, ceiling, light, trim }), monster,
         grid: Object.freeze(cells.map(row => Object.freeze(row))), rooms: Object.freeze(rooms), panels: Object.freeze(panels),
         control: center(entry.x, entry.z), core: center(nest.x, nest.z), spawnRadius: 3.4, features });
@@ -122,8 +132,8 @@ function addTasks(level) {
 }
 
 export const levels = Object.freeze([
-    Object.freeze({ id: 'estacao-iris', name: 'Sepulcro Zero', hint: 'A estação de pesquisa foi erguida sobre a primeira prisão de Vharûn.',
-        grid, rooms, control, core, panels, features: new Map(), spawnRadius: 4.5, motif: 'station', monster: originalCreature,
+    Object.freeze({ id: 'estacao-iris', name: 'Sepulcro Zero', hint: 'O laboratório foi erguido sobre uma cripta. Use o mapa para ligar os setores e chegar ao primeiro túmulo de Vharûn.',
+        grid, rooms, control, core, panels, features: new Map(), spawnRadius: 4.5, biome: 'tomb', monster: originalCreature,
         palette: Object.freeze({ wall: '#c0a371', floor: '#897151', ceiling: '#766451', light: '#fff1bb', trim: '#8d7449' }) }),
     ...plans.map((plan, i) => build(plan, silhouettes[i]))
 ].map(addTasks));

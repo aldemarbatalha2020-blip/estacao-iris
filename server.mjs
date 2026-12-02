@@ -67,8 +67,8 @@ function finish(room, winner, text) {
 
 function checkWinner(room) {
     if (room.phase !== 'playing') return;
-    if (!active(room).some(p => p.role === 'impostor')) finish(room, 'crew', 'O impostor foi identificado. A estação está segura.');
-    else if (room.done >= room.goal) finish(room, 'crew', 'A tripulação restaurou os sistemas da estação.');
+    if (!active(room).some(p => p.role === 'impostor')) finish(room, 'crew', 'O impostor foi identificado. O setor está seguro.');
+    else if (room.done >= room.goal) finish(room, 'crew', 'A tripulação restaurou os sistemas do setor.');
     else if (!active(room).some(p => p.role === 'crew')) finish(room, 'impostor', 'A criatura eliminou a tripulação.');
 }
 
@@ -115,7 +115,7 @@ function resolveMeeting(room) {
     if (winner) {
         winner.alive = false;
     }
-    record(room, winner ? `${winner.name} foi retirado da estação pela tripulação.` : 'Ninguém foi retirado. A operação continua.');
+    record(room, winner ? `${winner.name} foi retirado pela tripulação.` : 'Ninguém foi retirado. A operação continua.');
     for (const [i, p] of [...room.players.values()].entries()) spawn(room.level, p, i);
     checkWinner(room);
 }
@@ -293,12 +293,12 @@ function action(room, p, cmd) {
     if (cmd.type === 'sabotage' && options.sabotage) {
         room.blackoutUntil = now() + 28000;
         room.sabotageReady = now() + 55000;
-        record(room, 'Luzes sabotadas. Restaurem a energia no Controle.');
+        record(room, `Luzes sabotadas. Restaurem a energia em ${room.level.rooms[0].name}.`);
         return;
     }
     if (cmd.type === 'repair' && options.repair) {
         room.blackoutUntil = 0;
-        record(room, 'As luzes da estação voltaram.');
+        record(room, 'A iluminação voltou.');
         return;
     }
     if (cmd.type === 'report' && options.report) {
@@ -308,7 +308,7 @@ function action(room, p, cmd) {
     }
     if (cmd.type === 'emergency' && options.emergency) {
         p.emergency = true;
-        beginMeeting(room, p, 'Alarme acionado no Controle.');
+        beginMeeting(room, p, `Alarme acionado em ${room.level.rooms[0].name}.`);
         return;
     }
     if (cmd.type === 'summon' && options.summon) {
@@ -324,7 +324,7 @@ function action(room, p, cmd) {
 }
 
 const assets = new Map(Object.entries({ '/': ['index.html', 'text/html'], '/styles.css': ['styles.css', 'text/css'],
-    '/mobile.css': ['mobile.css', 'text/css'], '/hud-layout.mjs': ['hud-layout.mjs', 'text/javascript'],
+    '/mobile.css': ['mobile.css', 'text/css'], '/hud-layout.mjs': ['hud-layout.mjs', 'text/javascript'], '/biomes.mjs': ['biomes.mjs', 'text/javascript'],
     '/game.mjs': ['game.mjs', 'text/javascript'], '/station.mjs': ['station.mjs', 'text/javascript'],
     '/view.mjs': ['view.mjs', 'text/javascript'], '/touch.mjs': ['touch.mjs', 'text/javascript'], '/levels.mjs': ['levels.mjs', 'text/javascript'],
     '/wardrobe.mjs': ['wardrobe.mjs', 'text/javascript'], '/voice.mjs': ['voice.mjs', 'text/javascript'],
@@ -370,7 +370,7 @@ export function createGameServer({ accountPath = ':memory:', databaseUrl } = {})
             if (method === 'GET' && path === '/health') {
                 try { await accounts.check(); }
                 catch { return respond(res, 503, { ok: false }); }
-                return respond(res, 200, { ok: true, version: '2.1.0' });
+                return respond(res, 200, { ok: true, version: '2.2.0' });
             }
             if (method === 'GET' && assets.has(path)) {
                 const [name, type] = assets.get(path);
