@@ -36,6 +36,20 @@ async function fixture(t) {
     return { url, rooms, call, join };
 }
 
+test('uma conexão encerrada não recebe eventos durante os próximos ticks', async t=>{
+    const {rooms,join,call}=await fixture(t);
+    const a=await join('Reconexão');
+    const player=[...rooms.get(a.state.code).players.values()][0];
+    let writes=0;
+    player.stream={writableEnded:true,destroyed:false,writable:true,writableLength:0,
+        write(){writes++;},end(){throw Error('não se encerra duas vezes');}};
+    await wait(180);
+    assert.equal(writes,0);
+    assert.equal((await call('/api/state',undefined,a.token)).status,200);
+    assert.equal((await call('/api/leave',{},a.token)).status,200);
+    assert.equal(player.stream,null);
+});
+
 test('a planta liga todos os painéis ao Controle e respeita colisões de parede', () => {
     const start = cellAt(control);
     const queue = [start];
@@ -188,7 +202,10 @@ test('tarefas falsas, sabotagem e voz são validadas durante uma partida de trê
         }
         const subscribers = await Promise.all([startListening(crew, nearChunks), startListening(far, farChunks)]);
         try {
-            await call('/api/voice', { audio: payload }, impostor.token);
+            const rejected = await call('/api/voice', { audio: 'inválido' }, impostor.token);
+            assert.equal(rejected.payload.accepted, false);
+            const published = await call('/api/voice', { audio: payload }, impostor.token);
+            assert.equal(published.payload.accepted, true);
             for (let i = 0; i < 12 && !nearChunks.join('').includes('event: voice'); i++) await wait(50);
             assert.ok(nearChunks.join('').includes(`"from":"${impostor.id}"`));
             assert.ok(farChunks.join('').includes('data: '));

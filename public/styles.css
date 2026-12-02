@@ -926,3 +926,12 @@ dialog p {
 #graphics-dialog label { display: block; margin-top: 1rem; }
 #graphics-select { width: 100%; min-height: 45px; color: var(--white); background: #261b26; border: 1px solid var(--line); border-radius: 7px; padding: 8px; margin: 6px 0 10px; }
 #graphics-description { color: var(--muted); font-size: .91rem; min-height: 2.8em; }
+
+.sr-only { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap; }
+.hud-actions #voice[data-state=on] { color:#e0ffec;border-color:#83c5a2;background:#214538; }
+.hud-actions #voice.mic-speech { color:#f1fff8;border-color:#b1edcc;background:#376c55;box-shadow:0 0 0 2px #82caa35c; }
+.hud-actions #voice[data-state=paused] { color:#ffddb4;border-color:#d2a670; }
+#audio-dialog { width:min(440px,calc(100% - 24px)); }
+#audio-dialog p { margin:.75rem 0;color:var(--muted);font-size:.91rem; }
+#audio-dialog label { display:flex;justify-content:space-between; }
+#audio-dialog input[type=range] { padding:0;min-height:34px;margin:0 0 .55rem;accent-color:var(--amber); }

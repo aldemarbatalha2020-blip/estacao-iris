@@ -25,9 +25,9 @@ jobs:
       - name: Testar servidor e controles
         run: npm test
       - name: Compilar e verificar APK
-        run: node android/build-apk.mjs dist/Estacao-Iris-2.0.0-teste.apk
+        run: node android/build-apk.mjs dist/Vharun-2.4.0-teste.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Estacao-Iris-2.0.0-teste
-          path: dist/Estacao-Iris-2.0.0-teste.apk
+          name: Vharun-2.4.0-teste
+          path: dist/Vharun-2.4.0-teste.apk
           if-no-files-found: error

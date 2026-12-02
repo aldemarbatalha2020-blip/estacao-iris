@@ -26,6 +26,7 @@
           <div class="visual-actions">
             <button type="button" class="hud-editor-opener subtle" data-open-hud-editor>Editar HUD</button>
             <button type="button" class="subtle" data-open-graphics>Gráficos</button>
+            <button type="button" class="subtle" data-open-audio>Áudio</button>
           </div>
         </div>
         <div class="access">
@@ -67,6 +68,7 @@
         <div class="visual-actions">
             <button type="button" class="hud-editor-opener subtle" data-open-hud-editor>Editar HUD</button>
             <button type="button" class="subtle" data-open-graphics>Gráficos</button>
+            <button type="button" class="subtle" data-open-audio>Áudio</button>
           </div>
         <button id="start" type="button" class="primary">Iniciar partida</button>
       </div>
@@ -90,9 +92,10 @@
       <div id="energy-wrap" class="energy"><span id="energy-label">Fôlego</span><progress aria-labelledby="energy-label" id="energy" max="100" value="100"></progress></div>
       <div class="hud-actions">
         <button id="summon" type="button" hidden>Romper selo</button><button id="sabotage" type="button" hidden>Sabotar</button>
-        <button id="voice" type="button" aria-pressed="false" title="Controle do microfone. Você pode ouvir jogadores próximos com o seu microfone desligado.">Ligar mic.</button>
+        <button id="voice" type="button" aria-pressed="false" data-state="off" aria-describedby="mic-note" title="Controle do microfone. Você pode ouvir jogadores próximos com o seu microfone desligado.">Ligar mic.</button>
         <button id="open-map" type="button">Mapa <kbd>M</kbd></button><button id="open-chat" type="button">Rádio <kbd>Q</kbd></button><button id="leave-game" type="button" class="subtle">Sair</button>
       </div>
+      <p id="mic-note" class="sr-only" aria-live="polite">Microfone desligado.</p>
       <div id="speaking" class="speaking" hidden></div>
       <div id="touch" class="touch" aria-label="Controles por toque">
         <div id="joystick" class="joystick" aria-label="Controle de movimento. Arraste para andar.">
@@ -153,6 +156,16 @@
         <p id="wardrobe-error" class="error" role="alert"></p>
         <button class="primary" type="submit">Salvar visual</button>
       </form>
+    </dialog>
+    <dialog id="audio-dialog" aria-labelledby="audio-title">
+      <div class="modal-head"><h2 id="audio-title">Áudio do jogo</h2><button id="audio-close" type="button" class="subtle">Fechar</button></div>
+      <p>Regule a trilha, os efeitos e o volume de quem fala perto de você. Isso não liga o microfone.</p>
+      <label for="audio-music">Trilha sonora <output id="audio-music-value">43%</output></label>
+      <input type="range" id="audio-music" min="0" max="100" value="43">
+      <label for="audio-effects">Efeitos <output id="audio-effects-value">72%</output></label>
+      <input type="range" id="audio-effects" min="0" max="100" value="72">
+      <label for="audio-voice">Voz dos jogadores <output id="audio-voice-value">83%</output></label>
+      <input type="range" id="audio-voice" min="0" max="100" value="83">
     </dialog>
     <dialog id="graphics-dialog" aria-labelledby="graphics-title">
       <div class="modal-head"><h2 id="graphics-title">Qualidade gráfica</h2><button id="graphics-close" type="button" class="subtle">Fechar</button></div>

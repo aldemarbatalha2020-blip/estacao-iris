@@ -328,7 +328,7 @@ const assets = new Map(Object.entries({ '/': ['index.html', 'text/html'], '/styl
     '/game.mjs': ['game.mjs', 'text/javascript'], '/station.mjs': ['station.mjs', 'text/javascript'],
     '/view.mjs': ['view.mjs', 'text/javascript'], '/touch.mjs': ['touch.mjs', 'text/javascript'], '/levels.mjs': ['levels.mjs', 'text/javascript'],
     '/wardrobe.mjs': ['wardrobe.mjs', 'text/javascript'], '/voice.mjs': ['voice.mjs', 'text/javascript'],
-    '/voice-worklet.mjs': ['voice-worklet.mjs', 'text/javascript'], '/voice-codec.mjs': ['voice-codec.mjs', 'text/javascript'] }));
+    '/soundscape.mjs': ['soundscape.mjs', 'text/javascript'], '/voice-worklet.mjs': ['voice-worklet.mjs', 'text/javascript'], '/voice-codec.mjs': ['voice-codec.mjs', 'text/javascript'] }));
 
 async function body(req) {
     if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw invalid('Use conteúdo JSON.', 415);
@@ -343,13 +343,24 @@ async function body(req) {
     return value;
 }
 
+// Clear the stored reference before ending. A timer can tick before 'close'.
+function endEventStream(player) {
+    const stream=player.stream;
+    player.stream=null;
+    if(stream&&!stream.writableEnded&&!stream.destroyed) stream.end();
+}
+function canWriteEvents(player) {
+    const stream=player.stream;
+    return Boolean(stream&&!stream.writableEnded&&!stream.destroyed&&stream.writable&&stream.writableLength<8192);
+}
+
 export function createGameServer({ accountPath = ':memory:', databaseUrl } = {}) {
     const accounts = openAccounts(accountPath, databaseUrl);
     const rooms = new Map(), tokens = new Map(), attempts = new Map();
     const respond = (res, status, data) => res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(data));
 
     function depart(room, p) {
-        p.stream?.end();
+        endEventStream(p);
         room.players.delete(p.id);
         tokens.delete(p.token);
         if (room.host === p.id) room.host = [...room.players.values()].find(isConnected)?.id ?? room.players.keys().next().value;
@@ -370,7 +381,7 @@ export function createGameServer({ accountPath = ':memory:', databaseUrl } = {})
             if (method === 'GET' && path === '/health') {
                 try { await accounts.check(); }
                 catch { return respond(res, 503, { ok: false }); }
-                return respond(res, 200, { ok: true, version: '2.3.0' });
+                return respond(res, 200, { ok: true, version: '2.4.0' });
             }
             if (method === 'GET' && assets.has(path)) {
                 const [name, type] = assets.get(path);
@@ -433,11 +444,13 @@ export function createGameServer({ accountPath = ':memory:', databaseUrl } = {})
             const { room, p } = session;
             p.seen = now();
             if (method === 'GET' && path === '/api/events') {
-                p.stream?.end();
+                endEventStream(p);
                 p.stream = res;
+                const forget=()=>{ if(p.stream===res) p.stream=null; };
+                res.once('close',forget);
+                res.on('error',()=>{forget();if(!res.destroyed)res.destroy();});
                 res.writeHead(200, { 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' });
-                res.write(`data: ${JSON.stringify(snapshot(room, p))}\n\n`);
-                res.on('close', () => { if (p.stream === res) p.stream = null; });
+                if(canWriteEvents(p))res.write(`data: ${JSON.stringify(snapshot(room, p))}\n\n`);
                 return;
             }
             if (method === 'GET' && path === '/api/state') return respond(res, 200, snapshot(room, p));
@@ -445,19 +458,21 @@ export function createGameServer({ accountPath = ':memory:', databaseUrl } = {})
             if (path === '/api/leave') { depart(room, p); return respond(res, 200, { ok: true }); }
             const data = await body(req);
             if (path === '/api/voice') {
-                if (data.enabled === false) p.voice = false;
-                else if (room.phase === 'playing' && p.alive && p.round) {
-                    if (data.enabled === true) p.voice = true;
-                    if (p.voice && typeof data.audio === 'string' && /^[A-Za-z0-9+/]{1280}$/.test(data.audio) && now() - p.lastVoice >= 70) {
-                        p.lastVoice = now();
-                        const event = `event: voice\ndata: ${JSON.stringify({ from: p.id, name: p.name, audio: data.audio })}\n\n`;
-                        for (const recipient of active(room)) {
-                            if (recipient !== p && recipient.stream && recipient.stream.writableLength < 8192 &&
-                                Math.abs(recipient.y - p.y) < 3 && closeTo(room.level, p, recipient, 9)) recipient.stream.write(event);
+                let accepted=false;
+                if(data.enabled===false) p.voice=false;
+                else if(room.phase==='playing'&&p.alive&&p.round){
+                    if(data.enabled===true) p.voice=true;
+                    if(p.voice&&typeof data.audio==='string'&&/^[A-Za-z0-9+/]{1280}$/.test(data.audio)&&now()-p.lastVoice>=70){
+                        accepted=true;
+                        p.lastVoice=now();
+                        const event=`event: voice\ndata: ${JSON.stringify({from:p.id,name:p.name,audio:data.audio})}\n\n`;
+                        for(const recipient of active(room)){
+                            if(recipient!==p&&canWriteEvents(recipient)&&
+                                Math.abs(recipient.y-p.y)<3&&closeTo(room.level,p,recipient,9)) recipient.stream.write(event);
                         }
                     }
                 }
-                return respond(res, 200, { enabled: p.voice && room.phase === 'playing' && p.alive && p.round });
+                return respond(res,200,{enabled:p.voice&&room.phase==='playing'&&p.alive&&p.round,accepted});
             } else if (path === '/api/input') {
                 if (now() - p.lastInput < 28) return respond(res, 200, { ok: true });
                 p.lastInput = now();
@@ -482,7 +497,7 @@ export function createGameServer({ accountPath = ':memory:', databaseUrl } = {})
         for (const room of rooms.values()) {
             if (frame % 30 === 0) {
                 for (const p of room.players.values()) {
-                    if (p.stream && clock - p.seen > 40000) p.stream.end();
+                    if (p.stream && clock - p.seen > 40000) endEventStream(p);
                     if (clock - p.seen > (room.phase === 'playing' || room.phase === 'meeting' ? 50000 : 65000)) depart(room, p);
                 }
                 if (!isConnected(room.players.get(room.host) ?? { seen: 0 })) {
@@ -491,7 +506,7 @@ export function createGameServer({ accountPath = ':memory:', databaseUrl } = {})
             }
             progress(room, dt, clock);
             if (frame % 2 === 0) for (const p of room.players.values()) {
-                if (p.stream && p.stream.writableLength < 8192) p.stream.write(`data: ${JSON.stringify(snapshot(room, p))}\n\n`);
+                if (canWriteEvents(p)) p.stream.write(`data: ${JSON.stringify(snapshot(room, p))}\n\n`);
             }
         }
         if (frame % 300 === 0) for (const [key, value] of attempts) if (clock > value.until) attempts.delete(key);

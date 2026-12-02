@@ -62,21 +62,21 @@ public final class MainActivity extends Activity {
         settings.setSupportZoom(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setMediaPlaybackRequiresUserGesture(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " EstacaoIrisAndroid/2.0");
+        settings.setUserAgentString(settings.getUserAgentString() + " EstacaoIrisAndroid/2.4");
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onPermissionRequest(PermissionRequest request) {
-                if (!isGamePage(request.getOrigin()) || request.getResources().length != 1
-                        || !PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(request.getResources()[0])
-                        || pendingMicrophone != null) {
-                    request.deny();
-                } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                    request.grant(new String[] { PermissionRequest.RESOURCE_AUDIO_CAPTURE });
-                } else {
-                    pendingMicrophone = request;
-                    requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, MIC_REQUEST);
-                }
+                runOnUiThread(() -> {
+                    if (!isTrustedAudioRequest(request) || pendingMicrophone != null) {
+                        request.deny();
+                    } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(new String[] { PermissionRequest.RESOURCE_AUDIO_CAPTURE });
+                    } else {
+                        pendingMicrophone = request;
+                        requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, MIC_REQUEST);
+                    }
+                });
             }
 
             @Override
@@ -109,8 +109,17 @@ public final class MainActivity extends Activity {
         openGame();
     }
 
+    private boolean isTrustedAudioRequest(PermissionRequest request) {
+        if (!isGamePage(request.getOrigin()) || webView == null || webView.getUrl() == null
+                || !isGamePage(Uri.parse(webView.getUrl())) || isFinishing()) return false;
+        for (String resource : request.getResources()) {
+            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) return true;
+        }
+        return false;
+    }
+
     private static boolean isGamePage(Uri url) {
-        return "https".equals(url.getScheme()) && GAME_HOST.equals(url.getHost())
+        return url != null && "https".equals(url.getScheme()) && GAME_HOST.equals(url.getHost())
             && (url.getPort() == -1 || url.getPort() == 443);
     }
 
@@ -120,7 +129,9 @@ public final class MainActivity extends Activity {
         if (code != MIC_REQUEST || pendingMicrophone == null) return;
         PermissionRequest request = pendingMicrophone;
         pendingMicrophone = null;
-        if (results.length == 1 && results[0] == PackageManager.PERMISSION_GRANTED) {
+        if (results.length == 1 && results[0] == PackageManager.PERMISSION_GRANTED
+                && isTrustedAudioRequest(request)
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             request.grant(new String[] { PermissionRequest.RESOURCE_AUDIO_CAPTURE });
         } else request.deny();
     }
@@ -203,6 +214,10 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (pendingMicrophone != null) {
+            pendingMicrophone.deny();
+            pendingMicrophone = null;
+        }
         if (webView != null) {
             webView.stopLoading();
             webView.destroy();

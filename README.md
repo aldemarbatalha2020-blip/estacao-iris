@@ -16,6 +16,10 @@ No celular, jogue na horizontal. Use o direcional virtual para andar e arraste o
 
 Durante a partida, toque em **Ligar mic.** e permita o acesso ao microfone para falar. Você pode ouvir jogadores vivos que estejam próximos e sem uma parede entre vocês, mesmo com seu microfone desligado. O servidor encaminha o áudio em tempo real e não grava as conversas. Use o rádio para enviar frases predefinidas.
 
+## Áudio
+
+O jogo tem trilha de suspense original e dinâmica, passos que mudam conforme a superfície e a forma de se mover, além de pulo, aterrissagem e ataque. No menu **Áudio**, ajuste trilha, efeitos e voz separadamente. O botão só mostra **Mic. ligado** depois que um pacote de áudio é captado e aceito pela sala. Ele fica verde mais forte enquanto você fala. Para que outro jogador o ouça, ambos devem estar vivos, perto e sem parede entre eles.
+
 ## Qualidade gráfica
 
 Em **Gráficos**, na tela inicial ou na sala, escolha **Econômico**, **Equilibrado** ou **Alto**. A opção fica salva no navegador ou app em que foi escolhida. O perfil econômico reduz a resolução de renderização e a complexidade dos personagens. As regras e os mapas são iguais em todos os perfis.

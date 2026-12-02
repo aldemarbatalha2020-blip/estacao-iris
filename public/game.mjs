@@ -3,7 +3,8 @@ import { levels, findLevel, nextLevel } from './levels.mjs';
 import { renderer, graphicsPresets } from './view.mjs';
 import { createTouchControls } from './touch.mjs';
 import { crewSkins, monsterSkins } from './wardrobe.mjs';
-import { createVoice } from './voice.mjs';
+import { createVoice, voiceLabels } from './voice.mjs';
+import { createSoundscape } from './soundscape.mjs';
 import { createHudLayout } from './hud-layout.mjs';
 
 const $ = id => document.getElementById(id);
@@ -19,12 +20,15 @@ const movementKeys = new Map([['w', 'w'], ['arrowup', 'w'], ['s', 's'], ['arrowd
 const flightNodes = new Map();
 let paint, state, token = '', stream, toastTimer, drag, lastFrame = performance.now(), serverOffset = 0;
 let listKey = '', logKey = '', phase = null, actionType = null, awaiting = false, lastSent = 0, moving = false;
-let audio, heard = false, touchTip = null;
+let audio, heard = false, touchTip = null, wasGrounded=true, airborneStart=0;
 let jumpQueued = false, jumpLocal = false, sentCrouch = false, mobileCrouch = false, walkCycle = 0, lastJump = 0;
 let profile, taskKey = '', speakingTimer;
+const soundscape=createSoundscape(wakeAudio);
 const voice = createVoice({
     getAudio: wakeAudio,
-    send: data => request('/api/voice', data),
+    send: (data,signal) => request('/api/voice', data, token, signal),
+    level: () => soundscape.mix.voice,
+    change: refreshMic,
     notify: flash,
     status: name => {
         clearTimeout(speakingTimer);
@@ -85,23 +89,18 @@ function wakeAudio(activate = true) {
     try {
         const Audio = window.AudioContext || window.webkitAudioContext;
         if (!Audio) return;
-        audio ??= new Audio();
+        if(!audio||audio.state==='closed')audio=new Audio();
         if (audio.state !== 'running') void audio.resume().catch(() => {});
         return audio;
     } catch { /* o jogo também funciona sem som */ }
 }
 
-function alarm() {
-    if (audio?.state !== 'running') return;
-    const tone = audio.createOscillator(), gain = audio.createGain(), time = audio.currentTime;
-    tone.type = 'triangle';
-    tone.frequency.setValueAtTime(120, time);
-    tone.frequency.exponentialRampToValueAtTime(54, time + 0.7);
-    gain.gain.setValueAtTime(0.045, time);
-    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.8);
-    tone.connect(gain).connect(audio.destination);
-    tone.start(time);
-    tone.stop(time + 0.82);
+function refreshMic(next) {
+    const button=$('voice');
+    button.setAttribute('aria-pressed',String(next==='on'));
+    button.dataset.state=next;
+    text('voice',voiceLabels[next]);
+    text('mic-note',next==='on'?'Microfone conectado. Voz por proximidade.':next==='off'?'Microfone desligado.':voiceLabels[next]);
 }
 
 function duration(target) {
@@ -249,6 +248,7 @@ function applyState(next) {
         touch.clear();
         clearMovement();
         Object.assign(avatar, state.you);
+        wasGrounded=avatar.grounded; airborneStart=0;
         Object.assign(camera, phase === 'lobby' ? lobbyCamera() : { x: state.you.x, y: (state.you.y ?? 0) + 1.62,
             z: state.you.z, angle: state.you.angle, pitch: 0 });
         flightNodes.clear();
@@ -268,7 +268,8 @@ function applyState(next) {
         voice.stop();
         voice.clear();
     }
-    if (state.hunt && !heard) alarm();
+    if (previous?.phase==='playing'&&previous.you.alive&&!state.you.alive) soundscape.cue('hit');
+    if (state.hunt && !heard) soundscape.cue('hunt');
     heard = state.hunt;
 
     const list = JSON.stringify([state.phase, state.level, state.host, state.roster, state.meeting?.voted]);
@@ -348,8 +349,13 @@ function showProfile(next) {
     text('profile-name', profile?.name ?? '');
 }
 
-document.addEventListener('visibilitychange', () => voice.setHidden(document.hidden));
-document.addEventListener('pointerdown', () => { if (token) wakeAudio(); }, { passive: true });
+document.addEventListener('visibilitychange',()=>{
+    voice.setHidden(document.hidden);
+    soundscape.setVisible(!document.hidden);
+    if(!document.hidden)wakeAudio();
+});
+document.addEventListener('pointerdown',()=>wakeAudio(),{passive:true});
+document.addEventListener('click',()=>wakeAudio(),{passive:true});
 
 $('account').addEventListener('submit', async event => {
     event.preventDefault();
@@ -633,8 +639,7 @@ function showHud() {
     $('summon').disabled = !a.summon;
     $('sabotage').disabled = !a.sabotage;
     $('voice').hidden = !p.alive;
-    $('voice').setAttribute('aria-pressed', String(voice.phase === 'on'));
-    text('voice', voice.phase === 'on' ? 'Mic. ligado' : voice.phase === 'off' ? 'Ligar mic.' : 'Abrindo mic.…');
+    $('voice').classList.toggle('mic-speech',voice.speaking);
     const key = `${level.id}:${p.alive}:${p.role}:${p.done.join(',')}`;
     if (key !== taskKey) {
         taskKey = key;
@@ -682,12 +687,14 @@ function smoothActors(list, dt) {
 function frame(at) {
     const dt = Math.min(0.055, (at - lastFrame) / 1000);
     lastFrame = at;
+    soundscape.mode({playing:phase==='playing',hunt:Boolean(phase==='playing'&&state?.hunt),biome:level.biome,live:state?.you?.alive!==false});
     if (!state) {
         camera.angle = 2.45 + Math.sin(at / 7200) * 0.12;
     } else if (state.phase === 'playing' && dt > 0) {
         const input = currentInput();
         const p = state.you;
         avatar.energy = p.energy;
+        const oldX=avatar.x,oldZ=avatar.z;
         stepMotion(avatar, { ...input, run: input.run && p.role === 'crew', jump: jumpLocal }, dt, level);
         jumpLocal = false;
         const distance = Math.hypot(p.x - avatar.x, p.z - avatar.z);
@@ -700,10 +707,36 @@ function frame(at) {
         camera.y += (eye - camera.y) * Math.min(1, dt * 14);
         camera.x = avatar.x;
         camera.z = avatar.z;
+        if(p.alive){
+            if(wasGrounded&&!avatar.grounded&&avatar.vy>0){airborneStart=at;soundscape.cue('jump');}
+            if(!wasGrounded&&avatar.grounded&&airborneStart&&at-airborneStart>115){soundscape.cue('land');airborneStart=0;}
+            wasGrounded=avatar.grounded;
+            const threat=state.monster?Math.min(1,Math.max(0,(11-Math.hypot(avatar.x-state.monster.x,avatar.z-state.monster.z))/11)):0;
+            soundscape.movement({distance:Math.hypot(avatar.x-oldX,avatar.z-oldZ),moving:avatar.speed>.24&&playing(),
+                grounded:avatar.grounded,running:avatar.running,crouch:avatar.crouch,biome:level.biome,alert:threat});
+        }
     }
     if (state) showHud();
     if (paint && !$('wardrobe').open) paint(camera, state ? { ...state, world: smoothActors(state.world, dt) } : null, at / 1000, level);
     requestAnimationFrame(frame);
+}
+
+for(const button of document.querySelectorAll('[data-open-audio]')){
+    button.addEventListener('click',()=>{
+        wakeAudio();
+        for(const [key,volume] of Object.entries(soundscape.mix)){
+            $(`audio-${key}`).value=Math.round(volume*100);
+            text(`audio-${key}-value`,Math.round(volume*100)+'%');
+        }
+        $('audio-dialog').showModal();
+    });
+}
+$('audio-close').addEventListener('click',()=>$('audio-dialog').close());
+for(const key of ['music','effects','voice']){
+    $(`audio-${key}`).addEventListener('input',e=>{
+        soundscape.updateMix(key,Number(e.target.value)/100);
+        text(`audio-${key}-value`,e.target.value+'%');
+    });
 }
 
 createHudLayout({ game: $('game'), dialog: $('hud-editor'), safe: $('hud-safe-area'), stage: $('hud-editor-stage'),
